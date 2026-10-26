@@ -1,5 +1,7 @@
 # SUPPORT-AI-001 REPORT
 
+Current scope: SUPPORT_AI_001_FREE_HELP_MASTER_TASK.md and FREE_HELP_REPORT supersede
+the initial contextual forwarding below. The initial test evidence is historical.
 Provider follow-up: the owner subsequently selected direct Google Gemini. See
 SUPPORT_AI_001_GEMINI_REPORT.md for that bounded change; Gateway references below
 describe the initial implementation, not the current provider configuration.
@@ -51,7 +53,8 @@ Result: implemented and validated locally; remote activation and Human Test pend
 ## Files
 
 - Architecture/types: docs/SUPPORT_AI_001_MASTER_TASK.md; app/lib/support/types.ts.
-- DB: supabase/migrations/20261026011818_support_ai_001.sql.
+- DB: supabase/migrations/20261026150357_support_ai_001.sql (filename aligned to
+  remote tool-assigned version during controlled release; SQL unchanged).
 - SQL: supabase/tests/support_ai_001_fixture.sql; supabase/tests/support_ai_001.sql;
   scripts/test-support-ai-local.mjs.
 - Backend/client boundary: app/lib/support/{safety,server,api}.ts;

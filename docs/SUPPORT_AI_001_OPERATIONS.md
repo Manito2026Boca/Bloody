@@ -2,8 +2,11 @@
 
 ## Release state
 
-Local implementation only. No push, deployment, remote migration, model call or
-production configuration change is implied by this document.
+Current privacy contract: SUPPORT_AI_001_FREE_HELP_MASTER_TASK.md supersedes the
+initial contextual assistant. Google receives only a fixed general-help topic,
+never free text, order context or conversation history. Human cases stay private.
+The owner authorized a controlled production release with AI OFF. Consult the
+latest FREE_HELP_REPORT for the verified deployment state, not historical reports.
 
 The existing real Admin capability authorizes the support inbox. No new Admin
 membership, email allowlist or client-editable authorization was introduced.
@@ -23,8 +26,9 @@ membership, email allowlist or client-editable authorization was introduced.
 ## Controlled activation checklist
 
 1. Check current remote migration history, schema and Admin helper signature again.
-   Confirm no collision with `20261026011818_support_ai_001.sql` and inspect actual
-   RLS/grants/publication. This release has not applied that migration remotely.
+   Migration `20261026150357_support_ai_001.sql` was applied in this release. The
+   local filename was aligned to the tool-assigned remote version without changing
+   SQL or reapplying it. Inspect actual RLS/grants/publication before future changes.
 2. Obtain release authorization and apply the single incremental migration through
    the normal migration mechanism; never execute the isolated fixture on production.
 3. Validate owner, counterparty, unrelated user, anon, real Admin and revoked Admin
@@ -91,11 +95,13 @@ privacy conditions on behalf of users.
 - Technical user-message bound: 30 new messages/minute/owner, separate from AI quota.
 - Limits live in private.support_ai_limits(), not in client controls. Changes require
   a reviewed backend migration. They are abuse controls, not a paid product tier.
-- Messages: maximum 2,000 characters. Provider: eight recent user/assistant messages,
-  maximum 6,000 characters, 500 output tokens, 18-second model timeout, no retries.
-- Context whitelist: service, mode, state, agreed price/currency, approved extras,
-  scheduled time and contract time. No PIN, address, KYC, photos, description,
-  contract free text, payout credentials or Workroom messages are automatically sent.
+- Messages: maximum 2,000 characters. Provider: only static system instructions and
+  one of the three exact source-controlled FAQ questions, 500 output tokens,
+  18-second model timeout, no retries. No message history is queried for generation.
+- The existing reservation RPC still returns limited order context to the backend
+  for compatibility. Generation ignores it. No order fields, PIN, address, KYC,
+  photos, description, contract text, identity, payout, Workroom or support messages
+  are forwarded. Sanitization is not used to authorize arbitrary provider input.
 - SQL redacts recognizable secrets before storage, and server sanitizes again.
   Redaction is deliberately conservative and can hide numeric amounts; it cannot
   guarantee detection of arbitrary personal data. UI warns against sharing secrets.

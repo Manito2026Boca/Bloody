@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { supportApi, supportPending, type SupportApi } from '../lib/support/api';
 import { supportStatusLabels, type SupportMessage, type SupportStatus, type SupportThread } from '../lib/support/types';
 import { usePwaForm } from './PwaUpdateProvider';
+import { SUPPORT_HELP_TOPICS, supportHelpTopic, type SupportTopicId } from '../lib/support/topics';
 
 const date = (value: string) => new Date(value).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'No pudimos actualizar la consulta.';
@@ -82,6 +83,7 @@ export function SupportCenter({ accountId, orderId, onClose, api = supportApi }:
   const [notice, setNotice] = useState('');
   const [aiAvailable, setAiAvailable] = useState(false);
   const [aiWaiting, setAiWaiting] = useState(false);
+  const [handoffPending, setHandoffPending] = useState(false);
   const form = usePwaForm(`support:${accountId}:${orderId || 'history'}`);
   const pending = useRef<{ key: string; body: string } | null>(null);
   const mounted = useRef(true);
@@ -109,13 +111,20 @@ export function SupportCenter({ accountId, orderId, onClose, api = supportApi }:
     const history = threadId ? await api.messages(threadId) : [];
     if (!mounted.current || epoch !== refreshEpoch.current || threadId !== selected.current) return;
     setThreads(rows);
-    if (threadId) { setThread(rows.find(item => item.id === threadId) || null); setMessages(history); }
+    if (threadId) {
+      const current = rows.find(item => item.id === threadId) || null;
+      setThread(current); setMessages(history);
+      if (current && current.status !== 'ai') setHandoffPending(false);
+    }
   }, [accountId, api]);
 
   useEffect(() => {
     mounted.current = true;
     let alive = true;
     const identity = ++identityEpoch.current;
+    selected.current = null; pending.current = null; inFlight.current = false;
+    setThread(null); setThreads([]); setMessages([]); setDraft(''); setBusy(false);
+    setAiWaiting(false); setHandoffPending(false); setLoading(true); setError(''); setNotice('');
     const current = () => alive && mounted.current && identity === identityEpoch.current;
     void (async () => {
       try {
@@ -147,22 +156,26 @@ export function SupportCenter({ accountId, orderId, onClose, api = supportApi }:
 
   async function choose(item: SupportThread) {
     if (!mounted.current || busy || (draft.trim() && !window.confirm('Descartar el mensaje sin enviar?'))) return;
-    form.discard(); setDraft(''); pending.current = null; setError(''); setNotice('');
+    form.discard(); setDraft(''); pending.current = null; setError(''); setNotice(''); setHandoffPending(false);
     selected.current = item.id; setThread(item); setMessages([]); setLoading(true);
     try { await refresh(); } catch (caught) { if (mounted.current) setError(errorText(caught)); }
     finally { if (mounted.current) setLoading(false); }
   }
 
-  async function act(action: 'send' | 'escalate' | 'reopen', event?: FormEvent) {
+  async function act(action: 'send' | 'escalate' | 'reopen' | 'retry' | 'topic', event?: FormEvent, topicId?: SupportTopicId) {
     event?.preventDefault();
     if (!mounted.current || !thread || inFlight.current || form.blocked()) return;
     const identity = identityEpoch.current;
     const threadId = thread.id;
-    const body = draft.trim();
+    const current = () => mounted.current && identity === identityEpoch.current && selected.current === threadId;
+    const topic = supportHelpTopic(topicId);
+    if (action === 'topic' && (!topic || draft.length || busy || aiWaiting || !aiAvailable || thread.status !== 'ai' || thread.escalated_at)) return;
+    const body = action === 'topic' ? topic!.question : action === 'retry' || action === 'reopen' ? '' : draft.trim();
     if (action === 'send' && !body) return;
-    if (action === 'escalate' && !body && !messages.length) { setError('Contanos qué pasó antes de solicitar revisión.'); return; }
+    if (action === 'escalate' && !body && !messages.length && !handoffPending) { setError('Contanos qué pasó antes de solicitar revisión.'); return; }
     inFlight.current = true; setBusy(true); setError(''); setNotice(''); form.begin();
     let persisted = false;
+    let attemptingHandoff = false;
     try {
       let savedMessage: SupportMessage | null = null;
       if (body && action !== 'reopen') {
@@ -170,14 +183,17 @@ export function SupportCenter({ accountId, orderId, onClose, api = supportApi }:
         const saved = await api.send(thread.id, pending.current.key, body);
         persisted = true;
         savedMessage = saved.message;
-        if (!mounted.current) return;
+        if (!current()) return;
         setThread(saved.thread); setDraft(''); pending.current = null;
       }
-      if (action === 'escalate' || action === 'reopen') {
-        const saved = await api.intent(thread.id, action);
-        if (!mounted.current) return;
-        setThread(saved.thread); setNotice('Tu consulta quedó enviada a revisión de MANITO. No es atención inmediata.');
-      } else if (savedMessage && thread.status === 'ai') {
+      if (action === 'escalate' || action === 'reopen' || action === 'retry' || (action === 'send' && thread.status === 'ai')) {
+        attemptingHandoff = true;
+        const saved = await api.intent(thread.id, action === 'reopen' ? 'reopen' : 'escalate');
+        if (!current()) return;
+        setThread(saved.thread); await refresh();
+        if (!current()) return;
+        setHandoffPending(false); setNotice('Tu consulta quedó enviada a revisión de MANITO. No es atención inmediata.');
+      } else if (action === 'topic' && savedMessage && thread.status === 'ai') {
         // The message is durable. AI latency must never block human escalation or exits.
         setAiWaiting(true);
         void api.assist(savedMessage.id).then(async outcome => {
@@ -189,16 +205,22 @@ export function SupportCenter({ accountId, orderId, onClose, api = supportApi }:
         }).finally(() => {
           if (mounted.current && identity === identityEpoch.current) setAiWaiting(false);
         });
-      } else { if (mounted.current) setNotice('Mensaje guardado para el equipo MANITO.'); }
-      if (mounted.current) await refresh();
+      } else { if (current()) setNotice('Mensaje guardado para el equipo MANITO.'); }
+      if (current()) await refresh();
     } catch (caught) {
-      if (mounted.current) { setError(errorText(caught)); void refresh().catch(() => undefined); }
+      if (current()) {
+        if (attemptingHandoff) { setHandoffPending(true); setError('Mensaje guardado; no pudimos confirmar el envío a revisión. Podés reintentar la revisión sin volver a escribirlo.'); }
+        else setError(errorText(caught));
+        void refresh().catch(() => undefined);
+      }
     } finally {
       // Support writes are idempotent and recoverable in history; retain unsent drafts,
       // without leaving an unrelated account blocked by a detached critical surface.
-      form.saved();
-      if (mounted.current && body && !persisted) form.dirty();
-      inFlight.current = false; if (mounted.current) setBusy(false);
+      if (identity === identityEpoch.current) {
+        form.saved();
+        if (current() && ((body && !persisted) || ((action === 'retry' || action === 'reopen') && draft.trim()))) form.dirty();
+        inFlight.current = false; if (current()) setBusy(false);
+      }
     }
   }
 
@@ -225,20 +247,24 @@ export function SupportCenter({ accountId, orderId, onClose, api = supportApi }:
           {threads.length === 100 && <p className="v6-muted">Se muestran las 100 consultas más recientes.</p>}
         </div>}
         {thread && <>
-          {thread.status === 'ai' && <p className="v6-note">Conversás con una IA, no con una persona. No decide cambios, pagos ni compensaciones. Podés pedir revisión humana sin esperar una respuesta.</p>}
+          {thread.status === 'ai' && <section className="support-general-help" aria-label="Ayuda general con IA">
+            <h3>Ayuda general · IA</h3>
+            <p>La IA responde sólo estos temas generales, sin recibir datos del trabajo ni tus mensajes. Para tu caso particular, escribile al equipo MANITO.</p>
+            {aiAvailable && <div className="support-topic-list">{SUPPORT_HELP_TOPICS.map(topic => <button className="v6-secondary" type="button" key={topic.id} disabled={busy || aiWaiting || draft.length > 0 || !!thread.escalated_at} onClick={() => void act('topic', undefined, topic.id)}>{topic.label}</button>)}</div>}
+          </section>}
           {thread.status === 'ai' && !aiAvailable && <p role="status" className="v6-note">La IA no está disponible. Podés dejar tu consulta y solicitar revisión de MANITO.</p>}
           {supportPending(thread.status) && <p role="status" className="v6-note">Tu consulta está con el equipo MANITO. La respuesta aparecerá acá. No implica atención inmediata ni activa Protección MANITO.</p>}
           <Messages messages={messages} />
         </>}
         {notice && <p className="support-feedback" role="status">{notice}</p>}
         {aiWaiting && thread?.status === 'ai' && <p role="status">El asistente está preparando una respuesta. Podés pedir revisión humana mientras tanto.</p>}
-        {error && <div className="support-error" role="alert"><p>{error}</p><button className="v6-secondary" type="button" disabled={busy} onClick={() => { setError(''); void refresh().catch(caught => setError(errorText(caught))); }}><RefreshCw size={16} /> Revisar consulta</button></div>}
+        {error && <div className="support-error" role="alert"><p>{error}</p>{handoffPending && <button className="v6-secondary" type="button" disabled={busy} onClick={() => void act('retry')}>Reintentar revisión</button>}<button className="v6-secondary" type="button" disabled={busy} onClick={() => { setError(''); void refresh().catch(caught => setError(errorText(caught))); }}><RefreshCw size={16} /> Revisar consulta</button></div>}
       </div>
       {thread && !loading && <footer className="support-panel__footer">
         {thread.status === 'resolved' ? <button className="v6-secondary" type="button" disabled={busy} onClick={() => void act('reopen')}><Headphones size={16} /> Solicitar nueva revisión</button> : <>
           <form data-pwa-tracked onSubmit={event => void act('send', event)}>
-            <label className="v6-field"><span>Tu mensaje</span><textarea rows={3} maxLength={2000} value={draft} disabled={busy} placeholder="Contanos qué pasó. No incluyas PIN ni claves." onChange={event => { setDraft(event.target.value); event.target.value.trim() ? form.dirty() : form.discard(); }} /></label>
-            <button className="v6-primary" type="submit" disabled={busy || (aiWaiting && thread.status === 'ai') || !draft.trim()}>{busy ? <LoaderCircle size={16} className="support-spinner" /> : <Send size={16} />} {busy ? 'Enviando...' : 'Enviar mensaje'}</button>
+            <label className="v6-field"><span>Consulta privada al equipo MANITO</span><textarea rows={3} maxLength={2000} value={draft} disabled={busy} placeholder="Contanos qué pasó. No incluyas PIN ni claves." onChange={event => { setDraft(event.target.value); event.target.value.trim() ? form.dirty() : form.discard(); }} /></label>
+            <button className="v6-primary" type="submit" disabled={busy || !draft.trim()}>{busy ? <LoaderCircle size={16} className="support-spinner" /> : <Send size={16} />} {busy ? 'Enviando...' : 'Enviar al equipo MANITO'}</button>
           </form>
           {thread.status === 'ai' && <button className="v6-secondary" type="button" disabled={busy} onClick={() => void act('escalate')}><Headphones size={16} /> Necesito revisión de MANITO</button>}
         </>}

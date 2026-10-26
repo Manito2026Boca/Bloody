@@ -41,6 +41,11 @@
 .support-panel__footer button { width: 100%; justify-content: center; white-space: normal; }
 .support-safety-note { font-size: 0.8rem; line-height: 1.5; color: var(--muted); }
 .support-messages { display: grid; gap: 12px; }
+.support-general-help { margin-bottom: 16px; }
+.support-general-help h3 { margin: 0 0 8px; font-size: 1rem; }
+.support-general-help p { margin: 0 0 12px; line-height: 1.5; }
+.support-topic-list { display: grid; gap: 8px; }
+.support-topic-list button { width: 100%; min-height: 44px; white-space: normal; }
 .support-message { padding: 12px 0; min-width: 0; border-bottom: 1px solid var(--line); }
 .support-message header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.85rem; }
 .support-message time { color: var(--muted); font-size: 0.75rem; }

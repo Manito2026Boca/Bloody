@@ -73,13 +73,30 @@ async function geometry(page) {
     return issues;
   }); assert.deepEqual(issues, []);
 }
+const topics = [
+  { label: 'Qué puede hacer la IA', question: '¿Qué puede hacer la ayuda general de MANITO?' },
+  { label: 'Revisión de MANITO', question: '¿Cómo solicito revisión del equipo MANITO?' },
+  { label: 'Cuidar mis datos', question: '¿Qué datos debo evitar compartir en soporte?' },
+];
+const humanSubmit = page => page.getByRole('button', { name: 'Enviar al equipo MANITO', exact: true });
+async function assertTopicsDisabled(page) {
+  for (const topic of topics) assert.equal(await page.getByRole('button', { name: topic.label, exact: true }).isDisabled(), true);
+}
+async function assertNoAssist(page) {
+  assert.equal(await page.evaluate(() => window.__supportQa.calls.filter(row => row.name === 'assist').length), 0);
+}
 const cases = [];
 for (const width of [360, 390, 1280]) {
   cases.push({ name: `owner-pending-escalation-${width}`, width, query: { view: 'owner' }, async run(page, shot) {
-    await visible(page.getByRole('textbox')); await page.getByRole('textbox').fill('Necesito revision del trabajo, sin compartir datos privados.');
-    await wait(page, () => window.__supportQa.registry?.level() === 'dirty');
-    await page.getByRole('button', { name: 'Enviar mensaje', exact: true }).click();
+    await visible(page.getByRole('textbox'));
+    const topic = topics[[360, 390, 1280].indexOf(width)];
+    await page.getByRole('button', { name: topic.label, exact: true }).click();
     await wait(page, () => window.__supportQa.controls.aiPending);
+    await assertTopicsDisabled(page);
+    const calls = await page.evaluate(() => window.__supportQa.calls.filter(row => ['send', 'assist'].includes(row.name)));
+    assert.equal(calls.length, 2); assert.equal(calls[0].name, 'send'); assert.equal(calls[0].args[2], topic.question);
+    const savedId = await page.evaluate(() => window.__supportQa.messages[0].id);
+    assert.deepEqual(calls[1], { name: 'assist', args: [savedId] });
     await page.getByRole('button', { name: 'Necesito revisión de MANITO', exact: true }).waitFor();
     await geometry(page); await shot('ai-pending');
     await page.getByRole('button', { name: 'Necesito revisión de MANITO', exact: true }).click();
@@ -114,17 +131,17 @@ cases.push({ name: 'owner-error-retry-pwa', width: 390, query: { view: 'owner', 
   assert.equal(await page.evaluate(() => window.__supportQa.pwa.activations.length), 0);
   page.once('dialog', dialog => dialog.dismiss()); await page.getByRole('button', { name: 'Cerrar soporte', exact: true }).click();
   assert.equal(await page.getByRole('textbox').inputValue(), draft);
-  await page.getByRole('button', { name: 'Enviar mensaje', exact: true }).click();
+  await humanSubmit(page).click();
   await visible(page.getByText('Synthetic send failure; retry is safe.', { exact: true }));
   assert.equal(await page.getByRole('textbox').inputValue(), draft);
   await wait(page, () => window.__supportQa.registry?.level() === 'dirty');
   assert.equal(await page.evaluate(() => window.__supportQa.pwa.activations.length), 0);
   await shot('failed-draft-protected');
-  await page.getByRole('button', { name: 'Enviar mensaje', exact: true }).click();
+  await humanSubmit(page).click();
   await wait(page, () => window.__supportQa.messages.length === 1);
   const keys = await page.evaluate(() => window.__supportQa.calls.filter(row => row.name === 'send').map(row => row.args[1])); assert.equal(keys.length, 2); assert.equal(keys[0], keys[1]);
-  await page.getByRole('button', { name: 'Necesito revisión de MANITO', exact: true }).click();
   await wait(page, () => window.__supportQa.thread.status === 'awaiting_admin');
+  await assertNoAssist(page);
 } });
 cases.push({ name: 'owner-stale-deferred-open', width: 360, query: { view: 'owner', deferOpen: '1' }, async run(page, shot) {
   await wait(page, () => window.__supportQa.calls.some(row => row.name === 'subscribe'));
@@ -153,6 +170,98 @@ cases.push({ name: 'parent-admin-draft-and-busy-guards', width: 1280, query: { v
   await page.getByRole('textbox').fill('Descartar este borrador.'); await settle(page);
   page.once('dialog', dialog => dialog.accept()); await page.getByRole('button', { name: 'Verificaciones', exact: true }).click();
   await page.locator('.support-admin').waitFor({ state: 'detached' });
+} });
+for (const width of [360, 390, 1280]) {
+  cases.push({ name: 'owner-private-human-' + width, width, query: { view: 'owner' }, async run(page, shot) {
+    await visible(page.getByRole('textbox'));
+    for (const body of [' ', 'SYNTHETIC_PRIVATE_CASE dirección inventada 123; referencia QA-PRIVATE.']) {
+      await page.getByRole('textbox').fill(body); await settle(page); await assertTopicsDisabled(page);
+      assert.equal(await page.getByRole('textbox').inputValue(), body);
+    }
+    await shot('draft-topics-disabled');
+    await humanSubmit(page).click();
+    await wait(page, () => window.__supportQa.thread.status === 'awaiting_admin');
+    await assertNoAssist(page);
+    const calls = await page.evaluate(() => window.__supportQa.calls.filter(row => ['send', 'intent'].includes(row.name)));
+    assert.deepEqual(calls.map(row => row.name), ['send', 'intent']);
+    assert.match(calls[0].args[2], /SYNTHETIC_PRIVATE_CASE/); assert.equal(calls[1].args[1], 'escalate');
+    for (const topic of topics) assert.equal(await page.getByRole('button', { name: topic.label, exact: true }).count(), 0);
+    await page.getByRole('textbox').fill('Seguimiento privado sintetico.'); await humanSubmit(page).click();
+    await wait(page, () => window.__supportQa.messages.length === 2); await assertNoAssist(page);
+    await geometry(page); await shot('private-human');
+  } });
+}
+cases.push({ name: 'owner-typed-canonical-is-human', width: 390, query: { view: 'owner' }, async run(page, shot) {
+  await visible(page.getByRole('textbox')); await page.getByRole('textbox').fill(topics[0].question);
+  await assertTopicsDisabled(page); await humanSubmit(page).click();
+  await wait(page, () => window.__supportQa.thread.status === 'awaiting_admin');
+  await assertNoAssist(page); await shot('canonical-typed-human');
+} });
+cases.push({ name: 'owner-pending-ai-private-submit', width: 390, query: { view: 'owner' }, async run(page, shot) {
+  await page.getByRole('button', { name: topics[0].label, exact: true }).click();
+  await wait(page, () => window.__supportQa.controls.aiPending);
+  await page.getByRole('textbox').fill('SYNTHETIC_PRIVATE_PENDING consulta para el equipo.');
+  await assertTopicsDisabled(page); assert.equal(await humanSubmit(page).isEnabled(), true);
+  await humanSubmit(page).click(); await wait(page, () => window.__supportQa.thread.status === 'awaiting_admin');
+  assert.equal(await page.evaluate(() => window.__supportQa.calls.filter(row => row.name === 'assist').length), 1);
+  await page.evaluate(() => window.__supportQa.releaseAi());
+  await wait(page, () => !window.__supportQa.controls.aiPending); await settle(page);
+  assert.equal(await page.evaluate(() => window.__supportQa.messages.some(row => row.role === 'assistant')), false);
+  await shot('private-escalation-wins');
+} });
+for (const preserveDraft of [false, true]) {
+cases.push({ name: preserveDraft ? 'owner-escalation-retry-preserves-new-draft' : 'owner-escalation-retry-no-duplicate', width: 390, query: { view: 'owner', failIntent: '1' }, async run(page, shot) {
+  await visible(page.getByRole('textbox')); await page.getByRole('textbox').fill('SYNTHETIC_PRIVATE_RETRY');
+  await humanSubmit(page).click();
+  await wait(page, () => window.__supportQa.calls.some(row => row.name === 'intent'));
+  await visible(page.getByText('Mensaje guardado; no pudimos confirmar el envío a revisión', { exact: false }));
+  assert.equal(await page.evaluate(() => window.__supportQa.thread.status), 'ai'); await assertNoAssist(page);
+  if (preserveDraft) {
+    await page.getByRole('textbox').fill('NEVER_SEND_DRAFT');
+    await wait(page, () => window.__supportQa.registry?.level() === 'dirty');
+  }
+  await shot('saved-handoff-unconfirmed');
+  await page.getByRole('button', { name: 'Reintentar revisión', exact: true }).click();
+  await wait(page, () => window.__supportQa.thread.status === 'awaiting_admin');
+  const calls = await page.evaluate(() => window.__supportQa.calls);
+  assert.equal(calls.filter(row => row.name === 'send').length, 1);
+  assert.equal(calls.filter(row => row.name === 'intent').length, 2);
+  assert.equal(await page.evaluate(() => window.__supportQa.messages.length), 1); await assertNoAssist(page);
+  if (preserveDraft) {
+    assert.equal(await page.getByRole('textbox').inputValue(), 'NEVER_SEND_DRAFT');
+    assert.equal(calls.filter(row => row.name === 'send')[0].args[2], 'SYNTHETIC_PRIVATE_RETRY');
+    assert.equal(await page.evaluate(() => window.__supportQa.messages.some(row => row.body.includes('NEVER_SEND_DRAFT'))), false);
+    await wait(page, () => window.__supportQa.registry?.level() === 'dirty');
+    await page.evaluate(() => window.__supportQa.waitingUpdate()); await settle(page);
+    assert.equal(await page.evaluate(() => window.__supportQa.pwa.activations.length), 0);
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.getByRole('button', { name: 'Cerrar soporte', exact: true }).click();
+    assert.equal(await page.getByRole('textbox').inputValue(), 'NEVER_SEND_DRAFT');
+    await shot('retry-preserved-unsent-draft');
+  }
+} });
+}
+cases.push({ name: 'owner-topic-busy-save-retry', width: 360, query: { view: 'owner', failSend: '1', holdSend: '1' }, async run(page, shot) {
+  await page.getByRole('button', { name: topics[0].label, exact: true }).click();
+  await wait(page, () => window.__supportQa.calls.some(row => row.name === 'send'));
+  await assertTopicsDisabled(page); await assertNoAssist(page); await shot('save-busy');
+  await page.evaluate(() => window.__supportQa.releaseSend());
+  await visible(page.getByText('Synthetic send failure; retry is safe.', { exact: true })); await assertNoAssist(page);
+  await page.getByRole('button', { name: topics[0].label, exact: true }).click();
+  await wait(page, () => window.__supportQa.controls.aiPending);
+  const keys = await page.evaluate(() => window.__supportQa.calls.filter(row => row.name === 'send').map(row => row.args[1]));
+  assert.equal(keys.length, 2); assert.equal(keys[0], keys[1]);
+  await page.evaluate(() => window.__supportQa.releaseAi());
+  await visible(page.locator('.support-message').getByText('Orientacion sintetica. Podes pedir revision humana.', { exact: true }));
+  assert.equal(await page.evaluate(() => window.__supportQa.messages.length), 2); await shot('static-reply');
+} });
+cases.push({ name: 'owner-resolved-reopen-stays-human', width: 390, query: { view: 'owner', resolved: '1' }, async run(page, shot) {
+  await page.getByRole('button', { name: 'Solicitar nueva revisión', exact: true }).click();
+  await wait(page, () => window.__supportQa.thread.status === 'awaiting_admin');
+  await page.getByRole('textbox').fill('Consulta reabierta sintetica.'); await humanSubmit(page).click();
+  await wait(page, () => window.__supportQa.messages.length === 1); await assertNoAssist(page);
+  for (const topic of topics) assert.equal(await page.getByRole('button', { name: topic.label, exact: true }).count(), 0);
+  await shot('reopened-human');
 } });
 let browser; const results = [];
 try {

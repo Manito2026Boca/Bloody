@@ -3,7 +3,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { generateText } from 'ai';
 import { createGoogle } from '@ai-sdk/google';
 import { resolveSupabaseConfig } from '../supabaseConfig';
-import { safeSupportContext, sanitizeSupportText, supportModelHistory, SUPPORT_INSTRUCTIONS, SUPPORT_RULES_VERSION } from './safety';
+import { sanitizeSupportText, GENERAL_SUPPORT_INSTRUCTIONS, SUPPORT_RULES_VERSION } from './safety';
+import { supportHelpTopic, supportHelpTopicForQuestion, type SupportTopicId } from './topics';
 import type { SupportAiOutcome, SupportFinishResult, SupportMessage, SupportReservation } from './types';
 
 type Environment = Record<string, string | undefined>;
@@ -68,10 +69,9 @@ type UserMessage = Pick<SupportMessage, 'id' | 'thread_id' | 'role' | 'body' | '
 export interface SupportAiPort {
   loadMessage(id: string): Promise<UserMessage | null>;
   reserve(ownerId: string, messageId: string): Promise<SupportReservation>;
-  history(message: UserMessage): Promise<Array<Pick<SupportMessage, 'role' | 'body'>>>;
   finish(requestId: string, body: string | null, failure: string | null): Promise<SupportFinishResult>;
 }
-export type SupportGenerator = (context: unknown, history: Array<Pick<SupportMessage, 'role' | 'body'>>) => Promise<string>;
+export type SupportGenerator = (topicId: SupportTopicId) => Promise<string>;
 
 export function supportAiPort(userClient: SupabaseClient, serviceClient: SupabaseClient): SupportAiPort {
   return {
@@ -84,13 +84,6 @@ export function supportAiPort(userClient: SupabaseClient, serviceClient: Supabas
       const { data, error } = await serviceClient.rpc('support_ai_reserve', { p_owner_id: ownerId, p_user_message_id: messageId });
       if (error || !data) throw new SupportHttpError(503, 'support_unavailable');
       return data as SupportReservation;
-    },
-    async history(message) {
-      const { data, error } = await userClient.from('support_messages').select('role,body')
-        .eq('thread_id', message.thread_id).lte('created_at', message.created_at)
-        .order('created_at', { ascending: false }).limit(8);
-      if (error) throw new SupportHttpError(503, 'support_unavailable');
-      return [...(data || [])].reverse() as Array<Pick<SupportMessage, 'role' | 'body'>>;
     },
     async finish(requestId, body, failure) {
       const { data, error } = await serviceClient.rpc('support_ai_finish', {
@@ -106,12 +99,13 @@ export async function runSupportAi(input: { ownerId: string; messageId: string; 
   if (!input.enabled) return { state: 'unavailable' };
   const message = await input.port.loadMessage(input.messageId);
   if (!message || message.role !== 'user') throw new SupportHttpError(404, 'message_unavailable');
+  const topic = supportHelpTopicForQuestion(message.body);
+  if (!topic) throw new SupportHttpError(400, 'unsupported_topic');
   const reservation = await input.port.reserve(input.ownerId, message.id);
   if (!reservation.execute || !reservation.request_id) return { state: reservation.state };
   let text: string;
   try {
-    const history = supportModelHistory(await input.port.history(message)).map(item => ({ role: item.role, body: item.content }));
-    text = sanitizeSupportText(await input.generate(safeSupportContext(reservation.context), history));
+    text = sanitizeSupportText(await input.generate(topic.id));
   } catch (caught) {
     const failure = caught instanceof Error && ['TimeoutError', 'AbortError'].includes(caught.name) ? 'provider_timeout' : 'provider_error';
     return await input.port.finish(reservation.request_id, null, failure);
@@ -121,13 +115,15 @@ export async function runSupportAi(input: { ownerId: string; messageId: string; 
   return input.port.finish(reservation.request_id, text, null);
 }
 
-export async function googleSupportGenerator(context: unknown, history: Array<Pick<SupportMessage, 'role' | 'body'>>) {
+export async function googleSupportGenerator(topicId: SupportTopicId) {
+  const topic = supportHelpTopic(topicId);
+  if (!topic) throw new SupportHttpError(400, 'unsupported_topic');
   if (!supportAiConfigured(process.env)) throw new SupportHttpError(503, 'support_unavailable');
   const google = createGoogle({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY });
   const { text } = await generateText({
     model: google(process.env.MANITO_SUPPORT_AI_MODEL!),
-    system: `${SUPPORT_INSTRUCTIONS}\nVersion de reglas: ${SUPPORT_RULES_VERSION}\nContexto verificado: ${JSON.stringify(safeSupportContext(context))}`,
-    messages: supportModelHistory(history),
+    system: `${GENERAL_SUPPORT_INSTRUCTIONS}\nVersion de reglas: ${SUPPORT_RULES_VERSION}-general-help`,
+    messages: [{ role: 'user', content: topic.question }],
     maxOutputTokens: 500,
     maxRetries: 0,
     abortSignal: AbortSignal.timeout(18000),

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { googleSupportGenerator } from '../app/lib/support/server';
+import { SUPPORT_HELP_TOPICS } from '../app/lib/support/topics';
 
 beforeEach(() => {
   vi.stubEnv('MANITO_SUPPORT_AI_ENABLED', 'true');
@@ -16,8 +17,9 @@ it('uses the real SDK Google adapter with intercepted HTTP, not Gateway', async 
     usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 8, totalTokenCount: 18 },
   }));
   vi.stubGlobal('fetch', fetcher);
-  const reply = await googleSupportGenerator({ service: 'Plomería', end_pin: '1234', address: 'PRIVATE_ADDRESS' }, [
-    { role: 'user', body: 'Mi PIN es 4567. Necesito ayuda.' },
+  const reply = await Reflect.apply(googleSupportGenerator, null, ['general_help',
+    { service: 'PRIVATE_SERVICE', end_pin: '1234', address: 'PRIVATE_ADDRESS' },
+    [{ role: 'user', body: 'PRIVATE_HISTORY PIN 4567' }],
   ]);
   expect(reply).toBe('Podés solicitar revisión de MANITO.');
   expect(fetcher).toHaveBeenCalledOnce();
@@ -29,12 +31,13 @@ it('uses the real SDK Google adapter with intercepted HTTP, not Gateway', async 
   const payload = JSON.parse(init.body);
   expect(payload.generationConfig.maxOutputTokens).toBe(500);
   expect(payload.tools).toBeUndefined();
-  expect(JSON.stringify(payload)).not.toMatch(/1234|4567|PRIVATE_ADDRESS|fixture-google/);
+  expect(JSON.stringify(payload)).not.toMatch(/1234|4567|PRIVATE_|fixture-google/);
+  expect(payload.contents).toEqual([{ role: 'user', parts: [{ text: SUPPORT_HELP_TOPICS[0].question }] }]);
 });
 
 it('does not retry or switch providers when Google quota is exhausted', async () => {
   const fetcher = vi.fn().mockImplementation(async () => Response.json({ error: { code: 429, message: 'Synthetic quota limit', status: 'RESOURCE_EXHAUSTED' } }, { status: 429 }));
   vi.stubGlobal('fetch', fetcher);
-  await expect(googleSupportGenerator({}, [{ role: 'user', body: 'Ayuda' }])).rejects.toThrow();
+  await expect(googleSupportGenerator('privacy')).rejects.toThrow();
   expect(fetcher).toHaveBeenCalledOnce();
 });
