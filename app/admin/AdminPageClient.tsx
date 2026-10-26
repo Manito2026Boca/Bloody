@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminVerificationInbox } from '../components/AdminVerificationInbox';
+import { AdminSupportInbox } from '../components/SupportManito';
 import { ProtectionAdminCase } from '../components/ProtectionManito';
 import {
   getV6MyCapabilities,
@@ -17,7 +18,16 @@ export default function AdminPageClient() {
   const [authorized, setAuthorized] = useState(false);
   const [complaints, setComplaints] = useState<V6AdminComplaintReview[]>([]);
   const [notice, setNotice] = useState('');
-  const [section, setSection] = useState<'verifications' | 'protection'>('verifications');
+  const [section, setSection] = useState<'verifications' | 'protection' | 'support'>('verifications');
+  const [accountId, setAccountId] = useState<string | null>(null);
+  const supportExit = useRef({ dirty: false, busy: false });
+  const trackSupportExit = useCallback((state: { dirty: boolean; busy: boolean }) => { supportExit.current = state; }, []);
+  const canLeaveSupport = () => {
+    if (section !== 'support') return true;
+    if (supportExit.current.busy) { setNotice('Esperá a que termine de guardarse la respuesta.'); return false; }
+    return !supportExit.current.dirty || window.confirm('Tenés una respuesta sin enviar. ¿Querés descartarla?');
+  };
+  const changeSection = (next: typeof section) => { if (next !== section && canLeaveSupport()) setSection(next); };
 
   useEffect(() => {
     let active = true;
@@ -27,6 +37,7 @@ export default function AdminPageClient() {
         if (!data.session) return;
         const capabilities = await getV6MyCapabilities();
         if (!active || !capabilities.admin) return;
+        setAccountId(data.session.user.id);
         setAuthorized(true);
         const nextComplaints = await listV6AdminComplaintReviews();
         if (!active) return;
@@ -60,16 +71,19 @@ export default function AdminPageClient() {
     <main className="v6-app v6-admin-app">
       <header className="v6-top">
         <div><strong>MANITO</strong><p>Panel administrativo</p></div>
-        <a className="v6-secondary" href="/">Volver a la app</a>
+        <a className="v6-secondary" href="/" onClick={event => { if (!canLeaveSupport()) event.preventDefault(); }}>Volver a la app</a>
       </header>
       <div className="v6-content">
         {notice && <button className="v6-toast" type="button" onClick={() => setNotice('')}>{notice}</button>}
         <nav className="admin-primary-nav" aria-label="Secciones administrativas">
-          <button type="button" aria-current={section === 'verifications' ? 'page' : undefined} onClick={() => setSection('verifications')}>Verificaciones</button>
-          <button type="button" aria-current={section === 'protection' ? 'page' : undefined} onClick={() => setSection('protection')}>Protección MANITO</button>
+          <button type="button" aria-current={section === 'verifications' ? 'page' : undefined} onClick={() => changeSection('verifications')}>Verificaciones</button>
+          <button type="button" aria-current={section === 'protection' ? 'page' : undefined} onClick={() => changeSection('protection')}>Protección MANITO</button>
+          <button type="button" aria-current={section === 'support' ? 'page' : undefined} onClick={() => changeSection('support')}>Soporte</button>
         </nav>
         {section === 'verifications' ? (
           <AdminVerificationInbox setNotice={setNotice} />
+        ) : section === 'support' && accountId ? (
+          <AdminSupportInbox key={accountId} accountId={accountId} onExitState={trackSupportExit} />
         ) : (
           <section className="v6-card v6-stack">
             <div className="v6-section-head"><div><h1>Protección MANITO</h1><p>Casos que requieren intervención administrativa.</p></div><span>{complaints.length}</span></div>

@@ -10,6 +10,7 @@ import { RecurringServicesPanel, RecurringAdminPanel } from './RecurringServices
 import { NotificationHistory, NotificationQuickPanel } from './NotificationCenter';
 import { ProfessionalTrustSignals } from './ProfessionalTrustSignals';
 import { WorkroomList, WorkroomSheet } from './Workroom';
+import { SupportEntry } from './SupportManito';
 import { PwaVersionDetails, usePwaForm, usePwaSurface } from './PwaUpdateProvider';
 import { ProviderIdentityPanel } from './ProviderIdentityPanel';
 import { getMyProviderIdentity, getMyProviderActivityRequirements } from '../lib/providerIdentityApi';
@@ -6355,8 +6356,9 @@ function OrderCard({
           <summary>Tengo un problema</summary>
           <p>Una vez iniciado, el trabajo no se puede cancelar desde la app.</p>
           <p>Dejá constancia de lo ocurrido en el chat del trabajo y conservá fotos en Fotos y evidencia. El PIN final se usa para finalizar el trabajo, no para cancelarlo ni pedir ayuda.</p>
-          <p>La app todavía no tiene un canal de asistencia para trabajos en curso. Protección MANITO permite solicitar revisión después de finalizar, cuando corresponda; no ofrece atención inmediata.</p>
+          <p>Podés consultar al Asistente MANITO o solicitar revisión del equipo. Este canal no ofrece atención inmediata. Protección MANITO conserva su flujo de revisión después de finalizar, cuando corresponda.</p>
           <div className="v6-actions compact">
+            <SupportEntry key={profile.id} accountId={profile.id} orderId={order.id} compact />
             <button className="v6-secondary" type="button" onClick={() => setChatOrder(order, workroom?.id)}><MessageCircle size={16} aria-hidden="true" /> Abrir chat del trabajo</button>
             <button className="v6-secondary" type="button" onClick={() => {
               const panel = document.getElementById(`order-protection-info-${order.id}`);
@@ -6659,6 +6661,9 @@ function OrderCard({
             </button>
           )}
         </div>
+      )}
+      {order.status !== 'trabajando' && (order.client_id === profile.id || order.professional_id === profile.id) && (
+        <SupportEntry key={profile.id} accountId={profile.id} orderId={order.id} compact />
       )}
       {(photos.length > 0 || canUploadEvidence) && (
         <details className="v6-inline-details v6-evidence-details">
@@ -8633,6 +8638,7 @@ function AccountPanel({
         />
       )}
       <section className="v6-menu">
+        <SupportEntry key={profile.id} accountId={profile.id} />
         {canInstall && (
           <button type="button" onClick={onInstall}>
             <Download size={17} aria-hidden="true" /> Instalar app

@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './components/support.css';
 
 :root {
   --green-900: #003f3d;
