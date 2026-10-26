@@ -1,6 +1,7 @@
 import 'server-only';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { generateText } from 'ai';
+import { createGoogle } from '@ai-sdk/google';
 import { resolveSupabaseConfig } from '../supabaseConfig';
 import { safeSupportContext, sanitizeSupportText, supportModelHistory, SUPPORT_INSTRUCTIONS, SUPPORT_RULES_VERSION } from './safety';
 import type { SupportAiOutcome, SupportFinishResult, SupportMessage, SupportReservation } from './types';
@@ -12,9 +13,9 @@ export class SupportHttpError extends Error {
 
 export function supportAiConfigured(env: Environment): boolean {
   return env.MANITO_SUPPORT_AI_ENABLED === 'true'
-    && /^[a-z0-9-]+\/[A-Za-z0-9._:-]+$/.test(env.MANITO_SUPPORT_AI_MODEL || '')
+    && /^gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(env.MANITO_SUPPORT_AI_MODEL || '')
     && Boolean(env.SUPABASE_SERVICE_ROLE_KEY)
-    && Boolean(env.AI_GATEWAY_API_KEY || env.VERCEL_OIDC_TOKEN);
+    && Boolean(env.GOOGLE_GENERATIVE_AI_API_KEY?.trim());
 }
 
 export async function authenticateSupport(request: Request, env: Environment = process.env) {
@@ -120,9 +121,11 @@ export async function runSupportAi(input: { ownerId: string; messageId: string; 
   return input.port.finish(reservation.request_id, text, null);
 }
 
-export async function gatewaySupportGenerator(context: unknown, history: Array<Pick<SupportMessage, 'role' | 'body'>>) {
+export async function googleSupportGenerator(context: unknown, history: Array<Pick<SupportMessage, 'role' | 'body'>>) {
+  if (!supportAiConfigured(process.env)) throw new SupportHttpError(503, 'support_unavailable');
+  const google = createGoogle({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY });
   const { text } = await generateText({
-    model: process.env.MANITO_SUPPORT_AI_MODEL!,
+    model: google(process.env.MANITO_SUPPORT_AI_MODEL!),
     system: `${SUPPORT_INSTRUCTIONS}\nVersion de reglas: ${SUPPORT_RULES_VERSION}\nContexto verificado: ${JSON.stringify(safeSupportContext(context))}`,
     messages: supportModelHistory(history),
     maxOutputTokens: 500,

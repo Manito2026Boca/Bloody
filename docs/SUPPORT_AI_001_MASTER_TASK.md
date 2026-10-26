@@ -83,8 +83,10 @@ Remote-state operator is integrator only, currently read-only.
 
 ## Provider / fallback
 
-Pinned AI SDK 7.0.153, established Next stack (no new agent framework). Gateway model
-and enabled flag configured server-side; disabled by default until Ops approves
+Owner provider amendment (2026-10-26): direct Google Gemini replaces Gateway.
+Only provider wiring changes; frozen RPCs, data, permissions and UI remain unchanged.
+Pinned AI SDK 7.0.153 and @ai-sdk/google 4.0.105, established Next stack (no new agent
+framework). Explicit Gemini model and enabled flag configured server-side; disabled by default until Ops approves
 external processing and cost. Credentials server-only. Verified auth, bounded input,
 history/output, timeout, no model tools and no generated actions. User may request
 Admin review without provider/service key. Failure is visible, not a fabricated reply.

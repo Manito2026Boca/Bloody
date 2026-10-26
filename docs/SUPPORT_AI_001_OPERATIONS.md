@@ -31,9 +31,13 @@ membership, email allowlist or client-editable authorization was introduced.
    with disposable authorized QA cases; preserve existing QA and real-user data.
 4. Deploy frontend/server with AI disabled. Test private owner -> human escalation
    -> Admin reply -> resolution -> explicit reopen and live Realtime delivery.
-5. Select a Gateway `provider/model`, approve external processing of sanitized
-   support text, provider retention terms and an operating budget. Configure a
-   provider-side spend cap/alerts before enabling paid inference. Per-owner limits
+5. Select a direct Google Gemini model and verify its availability/quota in the
+   actual AI Studio project. For free experiments use only fictional, nonpersonal
+   inputs. Google's Unpaid Services terms prohibit sensitive/confidential/personal
+   information; arbitrary user support text is not safe merely because a regex
+   sanitized it. Production support processing remains blocked until suitable
+   provider terms/privacy review and operating conditions are approved.
+   No billing upgrade or spend is authorized by the provider choice. Local limits
    are not a global cost ceiling or an anti-Sybil system.
 6. Store the server-only values below in the environment secret manager. Never
    commit actual values or prefix privileged secrets with NEXT_PUBLIC_. Existing
@@ -49,13 +53,36 @@ Server-only settings:
 | Variable | Purpose |
 | --- | --- |
 | MANITO_SUPPORT_AI_ENABLED | `false` by default; explicit `true` enables inference |
-| MANITO_SUPPORT_AI_MODEL | Approved Gateway provider/model identifier |
+| MANITO_SUPPORT_AI_MODEL | Explicit Gemini model ID, without google/ prefix |
 | SUPABASE_SERVICE_ROLE_KEY | Trusted reserve/finish RPCs, never sent to browser |
-| AI_GATEWAY_API_KEY | Gateway secret, or existing server VERCEL_OIDC_TOKEN |
+| GOOGLE_GENERATIVE_AI_API_KEY | Restricted server-only Google Gemini API key |
 
-No model is silently selected. A missing setting keeps human support available
+No model is silently selected. No Gateway, OIDC or alternate-provider fallback is
+used. A missing setting keeps human support available
 but reports AI unavailable. The feature never invokes Claude Code or requires a
-Claude Pro subscription; provider inference, if activated, has its own billing.
+Claude Pro subscription. Free quota and billing are properties of the Google
+project, not something an SDK flag can guarantee; never enable billing without
+the owner's explicit approval.
+
+## Google setup (not yet executed)
+
+Use https://aistudio.google.com/api-keys to create a key for a project kept on the
+free tier for synthetic QA. Restrict it to the Gemini API and store it only in the
+server secret manager, never a chat message or NEXT_PUBLIC_ variable. Verify the
+project is not linked to paid billing. Inspect actual available models/limits;
+gemini-2.5-flash-lite is a documented free-tier candidate as of this review, not a
+silently selected production default. No quota or receipt of a key is assumed.
+
+References checked 2026-10-26:
+- https://ai.google.dev/gemini-api/docs/pricing
+- https://ai.google.dev/gemini-api/terms
+- https://ai.google.dev/gemini-api/docs/api-key
+- https://ai-sdk.dev/providers/ai-sdk-providers/google
+
+The free-tier test does not authorize sending real private support conversations.
+If that restriction conflicts with the planned support experience, escalate the
+production choice rather than replacing the approved experience or accepting
+privacy conditions on behalf of users.
 
 ## Boundaries and defaults
 

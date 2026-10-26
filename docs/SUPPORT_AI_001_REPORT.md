@@ -1,5 +1,9 @@
 # SUPPORT-AI-001 REPORT
 
+Provider follow-up: the owner subsequently selected direct Google Gemini. See
+SUPPORT_AI_001_GEMINI_REPORT.md for that bounded change; Gateway references below
+describe the initial implementation, not the current provider configuration.
+
 Date: 2026-10-26. Base: 91534224580e37870955f476d62e18c6f87d8b56.
 Branch: codex/support-ai-001/integration.
 Result: implemented and validated locally; remote activation and Human Test pending.

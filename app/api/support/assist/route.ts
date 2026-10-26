@@ -1,4 +1,4 @@
-import { authenticateSupport, boundedSupportJson, gatewaySupportGenerator, runSupportAi, supportAiConfigured, supportAiPort, SupportHttpError, supportServiceClient } from '../../../lib/support/server';
+import { authenticateSupport, boundedSupportJson, googleSupportGenerator, runSupportAi, supportAiConfigured, supportAiPort, SupportHttpError, supportServiceClient } from '../../../lib/support/server';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
       messageId: body.message_id,
       enabled: true,
       port: supportAiPort(auth.client, supportServiceClient(auth.url)),
-      generate: gatewaySupportGenerator,
+      generate: googleSupportGenerator,
     }));
   } catch (caught) { return failed(caught); }
 }
