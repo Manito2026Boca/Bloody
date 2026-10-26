@@ -37,6 +37,7 @@ export type SupportReservation = {
   context: SupportContext | null;
 };
 export type SupportAiOutcome = { state: SupportReservation['state']; message?: SupportMessage | null };
+export type SupportFinishResult = { state: SupportRequestState; message: SupportMessage | null };
 
 export const supportStatusLabels: Record<SupportStatus, string> = {
   ai: 'Asistente MANITO',
