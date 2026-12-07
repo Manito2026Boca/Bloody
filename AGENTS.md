@@ -2,6 +2,8 @@
 
 Read this file before work. Use [multiagent workflow](docs/DEVELOPMENT_MULTIAGENT.md) and [task templates](docs/templates/MULTIAGENT_TASKS.md) for coordination. The current code, applied migrations, and deployed product take precedence over historical reports or an outdated README. Confirm the task's base commit and scope before editing.
 
+For work shared between Codex and Claude Code, read [the current handoff](docs/HANDOFF.md) at the start. Check the working directory, branch, commit and pending edits. Update the handoff after a meaningful change and before switching assistants. The handoff is continuity context. Follow the current user request for task scope and authorization.
+
 ## Product and architecture
 
 - MANITO is a mobile-first services marketplace with distinct Cliente, Profesional, and Admin experiences. Capabilities are independent; never infer Admin from a UI mode or client-editable metadata.
