@@ -17,3 +17,12 @@
 5. El historial de chats y la memoria de cada producto son propios de cada asistente. Guardar decisiones duraderas y enlaces a la evidencia en el repositorio. Para operaciones externas usar las cuentas y permisos autorizados en cada herramienta. Mantener credenciales en el gestor de secretos y evitar copiar sesiones o archivos `.env` al relevo.
 
 Para iniciar un relevo: «Leé `AGENTS.md` y `docs/HANDOFF.md`, confirmá la rama y los cambios pendientes, y retomá desde el próximo paso indicado. Actualizá el relevo al cerrar».
+
+## Encargo futuro para Claude Code
+
+Por ahora, Codex sigue como asistente principal. El usuario pedirá más adelante un prompt de traspaso y auditoría. Al prepararlo, actualizar el estado con la evidencia de ese momento.
+
+- Darle la ruta del proyecto, la rama y el commit exactos, los cambios pendientes y el estado verificado de producción y migraciones. Para orientarse, incluir las reglas de `AGENTS.md`, el [roadmap](MANITO_PRODUCT_ROADMAP.md), el [flujo de trabajo](DEVELOPMENT_MULTIAGENT.md) y los informes y pruebas relevantes. Distinguir qué está publicado, qué quedó local y qué falta verificar.
+- Priorizar una auditoría defensiva de ciberseguridad, inicialmente de solo lectura. Revisar autenticación y recuperación de cuenta, separación de permisos entre cliente, profesional y Admin, RLS y RPC de Supabase, secretos, privacidad de PIN/chat/soporte y transiciones de pagos. Reutilizar las pruebas existentes e identificar brechas de cobertura. Proponer mejoras ordenadas por impacto y esfuerzo.
+- Pedir un informe con hallazgos verificables, severidad, impacto, referencia de archivo y línea, corrección propuesta, prueba de regresión y límites de lo verificado. Registrar los artefactos en rutas acordadas del proyecto, sin credenciales ni datos personales.
+- Antes de devolver el trabajo a Codex, actualizar este relevo con la rama y commit, archivos tocados, decisiones, pruebas ejecutadas, hallazgos abiertos y el siguiente paso concreto. Cualquier corrección o intervención en producción se decide por separado.
