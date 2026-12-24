@@ -1,5 +1,6 @@
 'use client';
 
+import type { ActivityFilter } from '../activityCircuits';
 import { getV6Supabase } from '../v6Supabase';
 import type { SupportAiOutcome, SupportIntent, SupportMessage, SupportResult, SupportStatus, SupportThread } from './types';
 
@@ -46,8 +47,13 @@ export const supportApi = {
   adminUpdate: (threadId: string, clientKey: string, body: string | null, status: 'in_review' | 'resolved' | null) => rpc<SupportResult>('support_admin_update', {
     p_thread_id: threadId, p_client_key: clientKey, p_body: body, p_status: status,
   }),
-  async threads(accountId: string, admin = false): Promise<SupportThread[]> {
-    let query = getV6Supabase().from('support_threads').select(THREAD_FIELDS);
+  async threads(accountId: string, admin = false, filter: ActivityFilter = 'all'): Promise<SupportThread[]> {
+    // Filter before the 100-thread limit so activity in another circuit cannot displace cases.
+    const scoped = admin && filter !== 'all';
+    const table = getV6Supabase().from('support_threads');
+    let query = scoped
+      ? table.select(`${THREAD_FIELDS},orders!inner(activity_origin)`).eq('orders.activity_origin', filter)
+      : table.select(THREAD_FIELDS);
     query = admin ? query.not('escalated_at', 'is', null) : query.eq('owner_id', accountId);
     const { data, error } = await query.order('updated_at', { ascending: false }).limit(100);
     failure(error);

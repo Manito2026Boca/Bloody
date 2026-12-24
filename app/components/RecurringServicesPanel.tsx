@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityScope } from './ActivityCircuit';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Pause, Play, Pencil, Save, X, RefreshCw } from 'lucide-react';
 import { createV6RecurringServicePlan, listV6PublicProfessionals } from '../lib/v6Api';
@@ -14,16 +16,18 @@ const states = { active: 'Activo', paused: 'Pausado', cancelled: 'Cancelado' };
 const dateLabel = (date: string | null) => date ? new Date(date).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'medium', timeStyle: 'short' }) : 'Sin fecha';
 
 export function RecurringAdminPanel() {
+  const activity = useActivityScope();
   const [plans, setPlans] = useState<AdminRecurringPlan[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
     let alive = true;
-    listAdminRecurringPlans().then(value => { if (alive) setPlans(value); })
+    listAdminRecurringPlans().then(value => { if (alive) setPlans(value.filter(plan => activity.order(plan.latest_order_id))); })
       .catch(caught => { if (alive) setError(caught.message); });
     return () => { alive = false; };
-  }, []);
+  }, [activity]);
   return <section className={styles.panel}>
     <h2>Servicios recurrentes · revisión</h2>
+    <p>Por origen del último pedido. Los planes sin pedidos solo aparecen en Todo.</p>
     {error && <p role="alert">{error}</p>}
     {!error && plans.length === 0 && <p>Sin planes registrados.</p>}
     <div className={styles.list}>{plans.map(plan => <article className={styles.plan} key={plan.id}>

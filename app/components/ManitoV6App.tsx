@@ -1,5 +1,6 @@
 'use client';
 
+import { ActivityIndicator, AdminCircuits, useActivityScope } from './ActivityCircuit';
 import type { Session } from '@supabase/supabase-js';
 import Image from 'next/image';
 import { AgreementSummary } from './AgreementSummary';
@@ -1038,7 +1039,7 @@ function professionalCandidatesForService({
       const score =
         62 +
         (professional.professional_profile?.verified ? 12 : 0) +
-        Math.min(12, professional.professional_profile?.jobs_completed || 0) +
+        Math.min(12, professional.professional_profile?.trust_completed_jobs || 0) +
         (matchedSpecialties.length ? 14 : detectedSpecialties.length ? 2 : 0) +
         (distance != null ? Math.max(0, 10 - Math.round(distance)) : 3) +
         (mode === 'immediate' ? 4 : mode === 'scheduled' ? 2 : 0);
@@ -1856,6 +1857,7 @@ export default function ManitoV6App() {
         const nextUserId = nextSession?.user.id || null;
         const userChanged = lastAuthUser.current !== nextUserId;
         if (userChanged) {
+          setIsAdmin(false);
           experienceHydratedUser.current = null;
           dataLoadEpoch.current++;
           setProfileLoading(Boolean(nextUserId));
@@ -2450,6 +2452,7 @@ export default function ManitoV6App() {
       </header>
 
       <div className="v6-content">
+        <ActivityIndicator key={session.user.id} />
         {notificationsOpen && (
           <NotificationQuickPanel
             notifications={notifications}
@@ -6348,6 +6351,12 @@ function OrderCard({
           <b>{headlineAmount}</b>
         </span>
       </div>
+      {(order.activity_origin === 'qa' || order.activity_origin === 'internal') && (
+        <p className="v6-circuit">
+          <strong>Trabajo de prueba · {order.activity_origin === 'qa' ? 'QA' : 'Interno'}</strong>
+          Pago simulado, sin movimiento real de dinero. No transfieras ni entregues efectivo.
+        </p>
+      )}
       {order.status === 'trabajando' && (
         <ClosureCheckpoint order={order} extras={extras} photos={photos} />
       )}
@@ -8192,9 +8201,9 @@ function AccountPanel({
     Promise.all([
       listV6PaymentProfiles(profile.id),
       getV6UserSecurityPreferences(profile.id),
-      profile.role === 'admin' ? listV6AdminSettings() : Promise.resolve([]),
-      profile.role === 'admin' ? listV6AdminProfessionalReviews() : Promise.resolve([]),
-      profile.role === 'admin' ? listV6AdminComplaintReviews() : Promise.resolve([]),
+      isAdmin && profile.role === 'admin' ? listV6AdminSettings() : Promise.resolve([]),
+      isAdmin && profile.role === 'admin' ? listV6AdminProfessionalReviews() : Promise.resolve([]),
+      isAdmin && profile.role === 'admin' ? listV6AdminComplaintReviews() : Promise.resolve([]),
     ])
       .then(([nextPayments, nextSecurityPreferences, nextSettings, nextReviews, nextComplaints]) => {
         if (!alive) return;
@@ -8213,7 +8222,7 @@ function AccountPanel({
     return () => {
       alive = false;
     };
-  }, [profile.id, profile.role]);
+  }, [profile.id, profile.role, isAdmin]);
 
   async function logout() {
     await disableWebPushForCurrentDevice().catch(() => undefined);
@@ -8624,18 +8633,18 @@ function AccountPanel({
           <a className="v6-primary" href="/admin">Abrir panel administrativo</a>
         </section>
       )}
-      {profile.role === 'admin' && (
-        <RecurringAdminPanel />
-      )}
-      {profile.role === 'admin' && (
-        <AdminReviewWorkbench
-          reviews={adminReviews}
-          complaints={adminComplaints}
-          settings={adminSettings}
-          setReviews={setAdminReviews}
-          setComplaints={setAdminComplaints}
-          setNotice={setNotice}
-        />
+      {isAdmin && profile.role === 'admin' && (
+        <AdminCircuits key={profile.id}>
+          <RecurringAdminPanel />
+          <AdminReviewWorkbench
+            reviews={adminReviews}
+            complaints={adminComplaints}
+            settings={adminSettings}
+            setReviews={setAdminReviews}
+            setComplaints={setAdminComplaints}
+            setNotice={setNotice}
+          />
+        </AdminCircuits>
       )}
       <section className="v6-menu">
         <SupportEntry key={profile.id} accountId={profile.id} />
@@ -8657,8 +8666,8 @@ function AccountPanel({
 }
 
 export function AdminReviewWorkbench({
-  reviews,
-  complaints,
+  reviews: allReviews,
+  complaints: allComplaints,
   settings,
   setReviews,
   setComplaints,
@@ -8674,6 +8683,9 @@ export function AdminReviewWorkbench({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
 
+  const activity = useActivityScope();
+  const reviews = allReviews.filter(row => activity.account(row.professional_id));
+  const complaints = allComplaints.filter(row => activity.order(row.order_id));
   const pendingCount = reviews.filter((review) =>
     ['submitted', 'in_review', 'observed'].includes(review.onboarding_status),
   ).length;

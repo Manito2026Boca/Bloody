@@ -101,6 +101,7 @@ export type V6PublicProfessional = {
 };
 
 export type V6Order = {
+  activity_origin?: import('./activityCircuits').ActivityOrigin;
   id: string;
   location_id?: string | null;
   required_specialty_id?: number | null;

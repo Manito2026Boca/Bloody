@@ -1,5 +1,8 @@
 'use client';
 
+import { useActivityScope } from './ActivityCircuit';
+
+import { readPages } from '../lib/activityCircuits';
 import { AdminProviderIdentity } from './AdminProviderIdentity';
 
 import {
@@ -89,6 +92,7 @@ function reviewNote(document: V6AdminReviewDocument) {
 }
 
 export function AdminVerificationInbox({ setNotice }: { setNotice: (message: string) => void }) {
+  const activity = useActivityScope();
   const [scope, setScope] = useState<QueueScope>('active');
   const [queueState, setQueueState] = useState<QueueState>('all');
   const [sort, setSort] = useState<QueueSort>('oldest');
@@ -121,17 +125,16 @@ export function AdminVerificationInbox({ setNotice }: { setNotice: (message: str
   const loadQueue = useCallback(async (preferredId?: string | null) => {
     setLoadingList(true);
     try {
-      const nextRows = await listV6AdminProfessionalReviewQueue({
-        scope,
-        queueState,
-        serviceId,
-        search: debouncedSearch,
-        sort,
-        limit: PAGE_SIZE,
-        offset: page * PAGE_SIZE,
+      const queue = await readPages<V6AdminProfessionalReviewSummary>(async offset => {
+        const data = await listV6AdminProfessionalReviewQueue({
+          scope, queueState, serviceId, search: debouncedSearch, sort, limit: 50, offset,
+        });
+        return { data, count: Number(data[0]?.total_count ?? 0), error: null };
       });
+      const filtered = queue.filter(row => activity.account(row.professional_id));
+      const nextRows = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
       setRows(nextRows);
-      setTotal(Number(nextRows[0]?.total_count || 0));
+      setTotal(filtered.length);
       const preferred = preferredId && nextRows.some((row) => row.professional_id === preferredId) ? preferredId : null;
       const desktopDefault = typeof window !== 'undefined' && !window.matchMedia('(max-width: 719px)').matches
         ? nextRows[0]?.professional_id || null
@@ -144,7 +147,7 @@ export function AdminVerificationInbox({ setNotice }: { setNotice: (message: str
     } finally {
       setLoadingList(false);
     }
-  }, [debouncedSearch, page, queueState, scope, serviceId, setNotice, sort]);
+  }, [activity, debouncedSearch, page, queueState, scope, serviceId, setNotice, sort]);
 
   useEffect(() => {
     void loadQueue();

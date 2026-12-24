@@ -10,7 +10,7 @@ export const professional: V6PublicProfessional = {
   services: [{ professional_id: pro.id, service_id: service.id, price_from: 18000 }], specialties: [],
 };
 export function order(overrides: Partial<V6Order> = {}): V6Order {
-  return { id: 'r1-order-synthetic', client_id: client.id, professional_id: pro.id, service_id: service.id, description: 'Reparacion sintetica de una perdida en la cocina', address: 'Direccion sintetica 123, Mar del Plata', mode: 'immediate', status: 'accepted', price: 18000, estimated_price: 18000, agreed_price: 18000, payment_method: 'cash', payment_status: 'unpaid', scheduled_at: null, client_lat: -38, client_lng: -57.55, created_at: stamp, updated_at: stamp, accepted_at: stamp, completed_at: null, service, client, professional: pro, ...overrides };
+  return { id: 'r1-order-synthetic', activity_origin: 'qa', client_id: client.id, professional_id: pro.id, service_id: service.id, description: 'Reparacion sintetica de una perdida en la cocina', address: 'Direccion sintetica 123, Mar del Plata', mode: 'immediate', status: 'accepted', price: 18000, estimated_price: 18000, agreed_price: 18000, payment_method: 'cash', payment_status: 'unpaid', scheduled_at: null, client_lat: -38, client_lng: -57.55, created_at: stamp, updated_at: stamp, accepted_at: stamp, completed_at: null, service, client, professional: pro, ...overrides };
 }
 
 const params = new URLSearchParams(location.search);
@@ -78,6 +78,7 @@ const supabase = {
   channel() { return channel; }, removeAllChannels() {},
   rpc(name: string, args: unknown) {
     record(`rpc:${name}`, [args]);
+    if (name === 'my_activity_circuit') return invoke(name, []);
     if (name !== 'list_eligible_request_professionals') return unexpected(`rpc:${name}`);
     if (state.eligibility === 'pending') return new Promise(resolve => state.pending.set('eligibility', { resolve, reject() {} }));
     return Promise.resolve(state.eligibility === 'error' ? { data: null, error: { message: 'Synthetic eligibility failure' } } : { data: state.eligible, error: null });
@@ -110,6 +111,10 @@ export function invoke(name: string, args: unknown[], recordCall = true): unknow
   }
   if (state.hold.has(name)) return new Promise((resolve, reject) => state.pending.set(name, { resolve, reject, args }));
   if (state.failures.has(name)) return Promise.reject(new Error(`Synthetic failure: ${name}`));
+  if (name === 'my_activity_circuit') {
+    const circuit = params.get(state.actor.id === client.id ? 'clientCircuit' : 'proCircuit') || 'qa';
+    return Promise.resolve(circuit === 'error' ? { data: null, error: { message: 'Circuit unavailable' } } : { data: circuit, error: null });
+  }
   const values: Record<string, unknown> = {
     getOrRecoverV6Profile: state.actor, getV6Profile: state.actor, getV6MyCapabilities: { admin: false },
     listV6Services: params.get('catalog') === 'empty' ? [] : [service], listV6Specialties: [], listV6Orders: visibleOrders(),

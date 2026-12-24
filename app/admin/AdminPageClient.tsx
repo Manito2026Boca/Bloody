@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, AdminCircuits, useActivityScope } from '../components/ActivityCircuit';
 import { AdminVerificationInbox } from '../components/AdminVerificationInbox';
 import { AdminSupportInbox } from '../components/SupportManito';
 import { ProtectionAdminCase } from '../components/ProtectionManito';
@@ -14,12 +15,25 @@ import type {
 } from '../lib/v6Types';
 
 export default function AdminPageClient() {
+  const [account, setAccount] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    try {
+      const { data } = getV6Supabase().auth.onAuthStateChange((_, session) => {
+        setAccount(session?.user.id ?? null);
+      });
+      return () => data.subscription.unsubscribe();
+    } catch {
+      setAccount(null);
+    }
+  }, []);
+  return <AdminSession key={account} accountId={account} />;
+}
+
+function AdminSession({ accountId }: { accountId?: string | null }) {
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
-  const [complaints, setComplaints] = useState<V6AdminComplaintReview[]>([]);
   const [notice, setNotice] = useState('');
   const [section, setSection] = useState<'verifications' | 'protection' | 'support'>('verifications');
-  const [accountId, setAccountId] = useState<string | null>(null);
   const supportExit = useRef({ dirty: false, busy: false });
   const trackSupportExit = useCallback((state: { dirty: boolean; busy: boolean }) => { supportExit.current = state; }, []);
   const canLeaveSupport = () => {
@@ -30,26 +44,18 @@ export default function AdminPageClient() {
   const changeSection = (next: typeof section) => { if (next !== section && canLeaveSupport()) setSection(next); };
 
   useEffect(() => {
+    if (accountId === undefined) return;
     let active = true;
-    void (async () => {
-      try {
-        const { data } = await getV6Supabase().auth.getSession();
-        if (!data.session) return;
-        const capabilities = await getV6MyCapabilities();
-        if (!active || !capabilities.admin) return;
-        setAccountId(data.session.user.id);
-        setAuthorized(true);
-        const nextComplaints = await listV6AdminComplaintReviews();
-        if (!active) return;
-        setComplaints(nextComplaints);
-      } catch {
-        if (active) setAuthorized(false);
-      } finally {
-        if (active) setLoading(false);
-      }
-    })();
+    if (!accountId) {
+      setLoading(false);
+      return;
+    }
+    void getV6MyCapabilities()
+      .then(capabilities => { if (active) setAuthorized(capabilities.admin); })
+      .catch(() => { if (active) setAuthorized(false); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [accountId]);
 
   if (loading) {
     return <main className="v6-app v6-admin-app v6-center"><section className="v6-card"><strong>Verificando acceso...</strong></section></main>;
@@ -75,32 +81,57 @@ export default function AdminPageClient() {
       </header>
       <div className="v6-content">
         {notice && <button className="v6-toast" type="button" onClick={() => setNotice('')}>{notice}</button>}
-        <nav className="admin-primary-nav" aria-label="Secciones administrativas">
-          <button type="button" aria-current={section === 'verifications' ? 'page' : undefined} onClick={() => changeSection('verifications')}>Verificaciones</button>
-          <button type="button" aria-current={section === 'protection' ? 'page' : undefined} onClick={() => changeSection('protection')}>Protección MANITO</button>
-          <button type="button" aria-current={section === 'support' ? 'page' : undefined} onClick={() => changeSection('support')}>Soporte</button>
-        </nav>
-        {section === 'verifications' ? (
-          <AdminVerificationInbox setNotice={setNotice} />
-        ) : section === 'support' && accountId ? (
-          <AdminSupportInbox key={accountId} accountId={accountId} onExitState={trackSupportExit} />
-        ) : (
-          <section className="v6-card v6-stack">
-            <div className="v6-section-head"><div><h1>Protección MANITO</h1><p>Casos que requieren intervención administrativa.</p></div><span>{complaints.length}</span></div>
-            <div className="v6-admin-review-list">
-              {complaints.map((complaint) => (
-                <ProtectionAdminCase
-                  key={complaint.id}
-                  item={complaint}
-                  notify={setNotice}
-                  refresh={async () => setComplaints(await listV6AdminComplaintReviews())}
-                />
-              ))}
-              {!complaints.length && <p className="v6-muted">No hay casos de Protección abiertos.</p>}
-            </div>
-          </section>
-        )}
+        <ActivityIndicator />
+        <AdminCircuits canChange={canLeaveSupport}>
+          <nav className="admin-primary-nav" aria-label="Secciones administrativas">
+            <button type="button" aria-current={section === 'verifications' ? 'page' : undefined} onClick={() => changeSection('verifications')}>Verificaciones</button>
+            <button type="button" aria-current={section === 'protection' ? 'page' : undefined} onClick={() => changeSection('protection')}>Protección MANITO</button>
+            <button type="button" aria-current={section === 'support' ? 'page' : undefined} onClick={() => changeSection('support')}>Soporte</button>
+          </nav>
+          {section === 'verifications' ? (
+            <AdminVerificationInbox setNotice={setNotice} />
+          ) : section === 'support' && accountId ? (
+            <AdminSupportInbox key={accountId} accountId={accountId} onExitState={trackSupportExit} />
+          ) : (
+            <ProtectionInbox setNotice={setNotice} />
+          )}
+        </AdminCircuits>
       </div>
     </main>
   );
+}
+
+function ProtectionInbox({ setNotice }: { setNotice: (message: string) => void }) {
+  const activity = useActivityScope();
+  const [complaints, setComplaints] = useState<V6AdminComplaintReview[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const epoch = useRef(0);
+  const refresh = useCallback(async () => {
+    const turn = ++epoch.current;
+    try {
+      const rows = await listV6AdminComplaintReviews();
+      if (epoch.current !== turn) return;
+      setComplaints(rows.filter(row => activity.order(row.order_id)));
+      setFailed(false);
+    } catch {
+      if (epoch.current !== turn) return;
+      setComplaints(null);
+      setFailed(true);
+    }
+  }, [activity]);
+  useEffect(() => {
+    void refresh();
+    return () => { epoch.current++; };
+  }, [refresh]);
+  if (failed) return <p role="alert">No pudimos cargar los casos. <button type="button" onClick={refresh}>Reintentar</button></p>;
+  if (!complaints) return <p role="status">Cargando casos…</p>;
+  return <section className="v6-card v6-stack">
+    <div className="v6-section-head"><div><h1>Protección MANITO</h1><p>Casos que requieren intervención administrativa.</p></div><span>{complaints.length}</span></div>
+    <div className="v6-admin-review-list">
+      {complaints.map(complaint => (
+        <ProtectionAdminCase key={complaint.id} item={complaint} notify={setNotice} refresh={refresh} />
+      ))}
+      {!complaints.length && <p className="v6-muted">No hay casos de Protección abiertos.</p>}
+    </div>
+  </section>;
 }

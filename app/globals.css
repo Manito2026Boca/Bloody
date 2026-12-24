@@ -5940,3 +5940,16 @@ a.v6-evidence-link {
     padding: 10px;
   }
 }
+
+.v6-circuit {
+  margin: 12px 0;
+  padding: 12px 16px;
+  background: #fff4cc;
+  color: var(--ink);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.v6-circuit summary, .v6-circuit label { font-weight: 700; cursor: pointer; }
+.v6-circuit select { display: block; width: 100%; min-height: 44px; margin: 6px 0; font: inherit; }
+.v6-circuit strong { margin-right: 12px; }
+.v6-circuit p { margin: 6px 0 0; }

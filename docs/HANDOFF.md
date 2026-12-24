@@ -11,7 +11,10 @@
 - Retest del aviso inicial de pago del 08/12 en producción `525509c`, pedido QA `1e0e7b9c-0f51-4599-b70b-5d86bdb9a545`. Con ambas tarjetas abiertas, la RPC respondió HTTP 204 en 394 ms. Chrome mostró «Esperando confirmación del profesional» en 1,846 s y Edge habilitó «Pago recibido» en 1,845 s, sin navegación ni recarga. La misma prueba reprodujo el timeout del selector anterior, que buscaba la frase genéricamente pese a estar en más de un elemento. El selector del aviso visible en la tarjeta pasó. La primera ejecución del retest también se detuvo al esperar incorrectamente HTTP 200. Se validó el 204 y se reabrió el mismo pedido sólo para confirmar el asiento de QA. Sin transferencia ni cobro real. Evidencia local ignorada en `outputs/browser-qa-2026-12-08/`.
 - Siguen pendientes la recepción de correos en un buzón real de prueba y el recorrido de soporte en navegador con una sesión Admin autorizada.
 - Las contraseñas históricas rechazadas se reemplazaron con autorización sólo para Cliente QA 1 y Plomería QA. El archivo local `outputs/qa-credentials/qa-two-browser.dpapi.xml` está cifrado para el usuario de Windows, con ACL restringida y excluido de Git. Identidades y perfiles conservados.
-- Tarea activa: ninguna. Retomar a partir del próximo pedido del usuario.
+- QA-001A/B/C en la rama local `codex/qa-isolation-001` sobre `0205584`. Staging postergado. Sin migraciones remotas ni deploy de este bloque.
+- Separación de actividad comercial, QA e interna en backend. Se conserva el historial de origen incierto como «Sin clasificar», fuera de las métricas comerciales. Admin abre en Comercial. Los pagos manuales de prueba se distinguen de los comerciales.
+- Pruebas locales con `scripts/qa-isolation/run.ps1` (PostgreSQL PGlite, integraciones externas simuladas), cuatro suites SQL, 500 tests, TypeScript, build y Chrome con datos simulados. Pendiente prueba humana y con sesiones reales tras publicación autorizada.
+- Antes de publicar, volver a contrastar historial y definiciones remotas. Aplicar juntas y en orden sólo las cuatro migraciones QA de `20261027100000` a `20261027103000` antes del frontend. Si no coinciden las funciones de matching, detener la aplicación. Verificar recuentos por circuito e historial antes y después.
 
 ## Alternar entre Codex y Claude Code
 

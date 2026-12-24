@@ -1,5 +1,7 @@
 'use client';
 
+import { useActivityScope } from './ActivityCircuit';
+
 import { ArrowLeft, Check, Headphones, LoaderCircle, RefreshCw, Send, ShieldCheck, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { supportApi, supportPending, type SupportApi } from '../lib/support/api';
@@ -284,6 +286,7 @@ export function SupportEntry({ accountId, orderId, compact = false }: { accountI
 }
 
 export function AdminSupportInbox({ accountId, api = supportApi, onExitState }: { accountId: string; api?: SupportApi; onExitState?: (state: { dirty: boolean; busy: boolean }) => void }) {
+  const activity = useActivityScope();
   const [threads, setThreads] = useState<SupportThread[]>([]);
   const [thread, setThread] = useState<SupportThread | null>(null);
   const [messages, setMessages] = useState<SupportMessage[]>([]);
@@ -308,14 +311,15 @@ export function AdminSupportInbox({ accountId, api = supportApi, onExitState }: 
   }, [draft, busy]);
   const reload = useCallback(async () => {
     const turn = ++epoch.current;
-    const rows = await api.threads(accountId, true);
+    const rows = (await api.threads(accountId, true, activity.filter)).filter(row => activity.order(row.order_id));
     const id = selected.current;
-    const nextMessages = id ? await api.messages(id) : [];
+    const current = rows.find(row => row.id === id);
+    const nextMessages = current ? await api.messages(current.id) : [];
     if (!active.current || turn !== epoch.current || id !== selected.current) return;
     setThreads(rows);
-    setThread(rows.find(row => row.id === id) || null);
+    setThread(current || null);
     setMessages(nextMessages);
-  }, [accountId, api]);
+  }, [accountId, api, activity]);
   useEffect(() => {
     active.current = true;
     void reload().catch(caught => { if (active.current) setError(errorText(caught)); }).finally(() => { if (active.current) setLoading(false); });

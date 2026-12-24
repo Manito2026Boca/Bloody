@@ -79,6 +79,7 @@ function uniqueStoragePart() {
 
 const safeOrderColumns = [
   'id',
+  'activity_origin',
   'recurring_plan_id',
   'recurrence_due_at',
   'client_id',
