@@ -14,6 +14,16 @@ export function order(overrides: Partial<V6Order> = {}): V6Order {
 }
 
 const params = new URLSearchParams(location.search);
+const demo = params.has('barrioWork');
+if (demo) {
+  client.full_name = 'Juli Pérez';
+  pro.full_name = 'Ariel López';
+  service.name = 'Plomería';
+}
+const demoExtra = demo && params.has('extra') ? [{
+  id: 'demo-extra', title: 'Repuesto para la pérdida', amount: 1250,
+  status: params.get('extra') === 'pending' ? 'pending' : 'approved',
+}] : [];
 // Optional race controls seeded by the test before load, so the URL can stay exactly as a real deep link.
 type RaceInit = { actor?: string; scenario?: string; orders?: Record<string, Array<Partial<V6Order>>>; holds?: Array<{ name: string; actorId?: string; skip?: number }> };
 function readRaceInit(): RaceInit {
@@ -44,6 +54,11 @@ export const state = {
   held: [] as Array<{ name: string; actorId: string; released: boolean; release: (fail?: boolean) => void }>,
 };
 const visibleOrders = () => ordersByActor.get(state.actor.id) ?? state.orders;
+if (demo) state.orders = state.orders.map(row => ({
+  ...row, address: 'Casa · Mar del Plata', description: 'Pérdida debajo de la pileta',
+  agreed_scope: 'Reparar la pérdida debajo de la pileta.',
+  start_pin: actor.role === 'client' ? '1234' : null, end_pin: actor.role === 'client' ? '9876' : null,
+}));
 if (params.get('long') === 'yes') state.orders = state.orders.map(row => ({ ...row, price: 123456789.12, estimated_price: 123456789.12, agreed_price: row.agreed_price == null ? null : 123456789.12, price_confirmation_proposed_amount: 123456789.12, address: 'Avenida Constitucion 12345, departamento 12 B, Mar del Plata', description: 'Reparacion sintetica: perdida de agua bajo la pileta, cambio de flexible y revision completa de las conexiones existentes.' }));
 if (params.has('status')) state.orders = state.orders.map(row => ({ ...row, status: params.get('status') as V6Order['status'], eta_minutes: Number(params.get('eta') ?? 20) }));
 if (params.has('orderPayment')) state.orders = state.orders.map(row => ({ ...row, payment_status: params.get('orderPayment') as V6Order['payment_status'] }));
@@ -56,6 +71,7 @@ if (params.get('ratingLoad') === 'pending') state.hold.add('listV6OrderRatings')
 if (params.get('catalog') === 'error') state.failures.add('listV6Services');
 const paymentState = params.get('payment') || (params.get('paid') === 'yes' ? 'confirmed' : null);
 const payments = paymentState ? [{ id: 'r1-payment', order_id: 'r1-order-synthetic', client_id: client.id, professional_id: pro.id, source_type: 'original', provider: 'cash', amount: 18000, manito_fee: 0, professional_amount: 18000, currency: 'ARS', status: paymentState, payment_method: 'cash', created_at: stamp, updated_at: stamp }] : [];
+if (demoExtra[0]?.status === 'approved' && payments[0]) payments[0].amount = 19250;
 if (params.get('paymentHistory') === 'approved-refunded') payments.push({ ...payments[0], id: 'r1-historical-approved', status: 'approved', created_at: '2026-10-21T12:00:00Z' });
 const excludedProfessional = { ...professional, profile: { ...pro, id: 'r1-excluded-synthetic', full_name: 'Profesional excluido sintetico' }, professional_profile: { ...professional.professional_profile!, professional_id: 'r1-excluded-synthetic', jobs_completed: 12 } };
 const publicProfessionals = params.get('candidates') === 'filtered' ? [excludedProfessional, professional] : [professional];
@@ -131,7 +147,7 @@ export function invoke(name: string, args: unknown[], recordCall = true): unknow
     listV6ProfessionalSpecialties: [], listV6PublicProfessionals: publicProfessionals,
     listV6ClientAddresses: [{ id: 'r1-address', client_id: client.id, label: 'Casa sintetica', line: 'Direccion sintetica 123', city: 'Mar del Plata', lat: -38, lng: -57.55, is_default: true }],
     listV6PaymentProfiles: [{ id: 'r1-cash', profile_id: client.id, type: 'cash', is_default: true }],
-    listV6Workrooms: [], listV6OrderProposals: [], listV6OrderExtras: [], listV6PaymentsForOrder: payments, listV6OrderPhotos: [], listV6OrderRatings: state.ratings,
+    listV6Workrooms: [], listV6OrderProposals: [], listV6OrderExtras: demoExtra, listV6PaymentsForOrder: payments, listV6OrderPhotos: [], listV6OrderRatings: state.ratings,
     getV6ProfessionalProfile: professional.professional_profile, getV6ProfessionalOnboarding: { professional_id: pro.id, status: 'approved', current_step: 5 },
     getMyProviderIdentity: { status: 'VERIFIED', operational_status: 'ENABLED', masked_cuit: null, can_submit: false },
     getMyProviderActivityRequirements: [], getV6UserSecurityPreferences: null, getV6ProfessionalPaymentAccount: null,
@@ -142,6 +158,10 @@ export function invoke(name: string, args: unknown[], recordCall = true): unknow
     const input = args[0] as Record<string, unknown>;
     const created = order({ professional_id: null, professional: null, agreed_price: null, status: 'open', description: String(input.description), address: String(input.address) });
     state.orders = [created]; return Promise.resolve(created);
+  }
+  if (demo && name === 'decideV6OrderExtra' && demoExtra[0] && args[0] === demoExtra[0].id && actor.role === 'client') {
+    demoExtra[0].status = String(args[1]);
+    return Promise.resolve();
   }
   if (name === 'acceptV6Order') { state.orders = [reservation]; return Promise.resolve(reservation); }
   if (name === 'advanceV6Order') { state.orders = state.orders.map(row => ({ ...row, status: 'en_camino' })); return Promise.resolve(state.orders[0]); }

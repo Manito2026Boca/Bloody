@@ -2,6 +2,7 @@
 @import './components/support.css';
 @import './components/barrio.css';
 @import './components/barrio-request.css';
+@import './components/barrio-work.css';
 
 :root {
   --green-900: #003f3d;

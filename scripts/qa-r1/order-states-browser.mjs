@@ -90,8 +90,9 @@ cases.push({ name: 'n7-disputed-payment', query: { scenario: 'completed', actor:
 } });
 for (const status of ['accepted', 'en_camino', 'en_sitio', 'trabajando', 'cancelled']) cases.push({ name: `n9-eta-${status}`, query: { scenario: 'accepted', status }, async run(page) {
   await openJobs(page); if (status === 'cancelled') await page.getByRole('tab', { name: 'Historial', exact: true }).click();
-  const meta = page.locator('.v6-order .v6-meta-row'); await meta.waitFor();
-  const copy = await meta.innerText();
+  const card = page.locator('.v6-order');
+  await card.locator('.v6-meta-row').waitFor();
+  const copy = (await card.locator('.barrio-work-status, .v6-meta-row').allInnerTexts()).join(' ');
   if (['accepted', 'en_camino'].includes(status)) assert.match(copy, /estimad[oa].*20|20.*estimad[oa]/i, 'Valid ETA must be explicitly estimated');
   else assert.doesNotMatch(copy, /ETA|20 min/i, 'ETA must be phase-appropriate');
 } });

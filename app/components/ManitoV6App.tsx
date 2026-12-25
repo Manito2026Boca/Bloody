@@ -6240,6 +6240,10 @@ function OrderCard({
     ['accepted', 'en_camino', 'en_sitio'].includes(order.status);
   const canCancelOrder = canClientCancel || canProfessionalCancel;
   const approvedExtras = extras.filter((extra) => extra.status === 'approved');
+  const pendingExtras = extras.filter(extra => extra.status === 'pending');
+  const resolvedExtras = extras.filter(extra => extra.status !== 'pending');
+  const currentTotal = orderServiceTotal(order, approvedExtras);
+  const workStage = ['accepted', 'en_camino', 'en_sitio', 'trabajando', 'completed'].includes(order.status);
   const acceptedProposal = proposals.find((proposal) =>
     proposal.id === order.accepted_proposal_id || proposal.status === 'accepted') || null;
   const hasConfirmedAgreement =
@@ -6301,11 +6305,17 @@ function OrderCard({
   }
 
   return (
-    <article className="v6-order" data-order-id={order.id}>
+    <article className="v6-order" data-order-id={order.id} data-barrio-work={workStage || undefined}>
       {order.client_id === profile.id && !order.professional_id && !order.location_id &&
         (order.client_lat == null || order.client_lng == null) &&
         ['open', 'scheduled_open', 'waiting_quotes', 'matching_failed'].includes(order.status) &&
         <CompleteMatchingLocation orderId={order.id} onSaved={() => { void listV6Orders().then(setOrders).catch(() => setError('No pudimos actualizar el pedido.')); }} />}
+      {workStage && (
+        <header className="barrio-work-status">
+          <span className={`v6-status ${order.status}`}>{orderStatusText(order, proposals.length, profile.role)}</span>
+          {orderHasCurrentEta(order) && <small>Llegada estimada: {order.eta_minutes} min</small>}
+        </header>
+      )}
       <div className="v6-order-top">
         <span className="v6-order-icon">{serviceIcon(order.service?.slug || '')}</span>
         <div>
@@ -6313,15 +6323,7 @@ function OrderCard({
           <p>{order.address} · {shortDate(order.created_at)}</p>
           {other && <small>{profile.role === 'client' ? 'Profesional' : 'Cliente'}: {other.full_name || 'Usuario'}</small>}
           {otherProfessional && <ProfessionalTrustSignals data={otherProfessional.professional_profile} detailed />}
-          <span className={`v6-status ${order.status}`}>{orderStatusText(order, proposals.length, profile.role)}</span>
-          {order.professional_id && !['completed', 'cancelled'].includes(order.status) && (
-            <small className="v6-order-hint">
-              <MessageCircle size={13} aria-hidden="true" />
-              {profile.role === 'client'
-                ? 'Coordiná con el prestador por el chat del pedido.'
-                : 'Coordiná con el cliente por el chat del pedido.'}
-            </small>
-          )}
+          {!workStage && <span className={`v6-status ${order.status}`}>{orderStatusText(order, proposals.length, profile.role)}</span>}
         </div>
         <span className="v6-price-label">
           <small>{hasConfirmedAgreement ? 'ACORDADO' : 'ESTIMACIÓN'}</small>
@@ -6333,6 +6335,32 @@ function OrderCard({
           <strong>Trabajo de prueba · {order.activity_origin === 'qa' ? 'QA' : 'Interno'}</strong>
           Pago simulado, sin movimiento real de dinero. No transfieras ni entregues efectivo.
         </p>
+      )}
+      {pendingExtras.length > 0 && (
+        <section className="v6-agreement-changes">
+          <div className="v6-section-head compact"><h2>Adicionales pendientes</h2></div>
+          <p className="barrio-extra-note">El precio acordado original no cambia. Solo se suman los adicionales aprobados.</p>
+          <div className="v6-quote-list">
+          {pendingExtras.map((extra) => (
+            <article className="v6-quote-card" key={extra.id}>
+              <strong>{extra.title}</strong>
+              <span>+ {money(extra.amount)} · {extraStatusLabel(extra.status)}</span>
+              {currentTotal != null && (
+                <dl className="barrio-extra-total">
+                  <div><dt>Total actual</dt><dd>{money(currentTotal)}</dd></div>
+                  <div><dt>{profile.role === 'client' ? 'Si aprobás este adicional' : 'Si el cliente aprueba'}</dt><dd>{money(currentTotal + Number(extra.amount))}</dd></div>
+                </dl>
+              )}
+              {profile.role === 'client' && extra.status === 'pending' && (
+                <div className="v6-actions">
+                  <button className="v6-primary" type="button" onClick={() => decideExtra(extra.id, 'approved')}>Aprobar modificación</button>
+                  <button className="v6-danger" type="button" onClick={() => decideExtra(extra.id, 'rejected')}>Rechazar</button>
+                </div>
+              )}
+            </article>
+          ))}
+          </div>
+        </section>
       )}
       {order.status === 'trabajando' && (
         <ClosureCheckpoint order={order} extras={extras} photos={photos} />
@@ -6389,6 +6417,94 @@ function OrderCard({
           </form>
         )}
       </div>
+      {canClientReportManualPayment && (
+        <section className="v6-payment-box action">
+          <div>
+            <strong>
+              <CreditCard size={16} aria-hidden="true" /> Reportar pago
+            </strong>
+            <span>{money(orderServiceTotal(order, approvedExtras) ?? orderDisplayAmount(order))}</span>
+          </div>
+          <p>
+            Avisale al profesional que ya pagaste. El pedido queda esperando su confirmación de recepción.
+          </p>
+          <button className="v6-primary" type="button" onClick={confirmPayment}>
+            {reportPaymentButtonLabel(order.payment_method)}
+          </button>
+        </section>
+      )}
+      {profile.role === 'client' && order.status === 'completed' && paymentReported && (
+        <p className="v6-note">
+          Esperando confirmación del profesional. El pago todavía no figura como confirmado.
+        </p>
+      )}
+      {canProfessionalConfirmManualPayment && (
+        <section className="v6-payment-box action">
+          <div>
+            <strong>
+              <CreditCard size={16} aria-hidden="true" /> Confirmar recepción
+            </strong>
+            <span>{money(Number(latestPayment?.amount || 0))}</span>
+          </div>
+          <p>
+            El cliente reportó el pago. Confirmalo sólo si recibiste el importe acordado.
+          </p>
+          <div className="v6-actions compact">
+            <button className="v6-primary" type="button" onClick={confirmManualPayment}>
+              Pago recibido
+            </button>
+            <button className="v6-secondary" type="button" onClick={disputeManualPayment}>
+              Reportar un problema
+            </button>
+          </div>
+        </section>
+      )}
+      {paymentDisputed && (
+        <p className="v6-alert">
+          Pago en revisión. MANITO conserva el historial del pedido, chat y evidencia para revisar la diferencia.
+        </p>
+      )}
+      {(canChat || canShareTracking) && (
+        <div className="v6-order-contact">
+          {canChat && (
+            <button className="v6-secondary v6-message-action" type="button" onClick={() => setChatOrder(order, workroom?.id)}>
+              <MessageCircle size={16} aria-hidden="true" /> Mensaje
+              {workroom?.unread_count ? <span>{workroom.unread_count}</span> : null}
+            </button>
+          )}
+          {canShareTracking && (
+            <button className="v6-secondary" type="button" onClick={shareOrderTracking}>
+              <SendHorizontal size={16} aria-hidden="true" /> Compartir seguimiento
+            </button>
+          )}
+        </div>
+      )}
+      {order.status === 'completed' && (
+        <CompletedWorkSummary
+          order={order}
+          extras={extras}
+          photos={photos}
+          payments={payments}
+          rating={rating}
+          counterpart={other?.full_name || 'Usuario MANITO'}
+        />
+      )}
+      {profile.role === 'client' && order.status === 'completed' && order.professional_id && ratingsLoadedFor === order.id && !rating && (
+        <div className="v6-aftercare">
+          <form className="v6-inline-form" data-pwa-tracked onChangeCapture={() => ratingForm.dirty()} onSubmit={submitRating}>
+            <select value={ratingStars} onChange={(event) => setRatingStars(Number(event.target.value))} aria-label="Estrellas">
+              {[5, 4, 3, 2, 1].map((value) => (
+                <option value={value} key={value}>{value} estrellas</option>
+              ))}
+            </select>
+            <input value={ratingComment} onChange={(event) => setRatingComment(event.target.value)} placeholder="Comentario" />
+            <button className="v6-secondary" type="submit">Calificar</button>
+          </form>
+        </div>
+      )}
+      {profile.role === 'client' && order.status === 'completed' && rating && (
+        <p className="v6-note">Tu calificación de {rating.stars} estrellas quedó registrada.</p>
+      )}
       {order.status === 'pending_client_confirmation' && (
         <section className="v6-price-confirmation" aria-label="Confirmación de precio">
           <div className="v6-price-confirmation-head">
@@ -6471,7 +6587,7 @@ function OrderCard({
         <span>{paymentStatusLabel(order.payment_status)}</span>
         {order.recurring_plan_id && <span>Servicio recurrente</span>}
         {order.payment_method && <span>Pago {paymentLabel(order.payment_method)}</span>}
-        {orderHasCurrentEta(order) && <span>Llegada estimada: {order.eta_minutes} min</span>}
+        {!workStage && orderHasCurrentEta(order) && <span>Llegada estimada: {order.eta_minutes} min</span>}
       </div>
       {manualLabel && (showManualPendingNotice || showManualClientDecision || canRejectManualRequest) && (
         <section className="v6-payment-box action">
@@ -6574,53 +6690,7 @@ function OrderCard({
       </section>}
       {order.status === 'completed' && <ProtectionPanel key={order.id} order={order} profile={profile} notify={setNotice} />}
       </details>
-      {canClientReportManualPayment && (
-        <section className="v6-payment-box action">
-          <div>
-            <strong>
-              <CreditCard size={16} aria-hidden="true" /> Reportar pago
-            </strong>
-            <span>{money(orderServiceTotal(order, approvedExtras) ?? orderDisplayAmount(order))}</span>
-          </div>
-          <p>
-            Avisale al profesional que ya pagaste. El pedido queda esperando su confirmación de recepción.
-          </p>
-          <button className="v6-primary" type="button" onClick={confirmPayment}>
-            {reportPaymentButtonLabel(order.payment_method)}
-          </button>
-        </section>
-      )}
-      {profile.role === 'client' && order.status === 'completed' && paymentReported && (
-        <p className="v6-note">
-          Esperando confirmación del profesional. El pago todavía no figura como confirmado.
-        </p>
-      )}
-      {canProfessionalConfirmManualPayment && (
-        <section className="v6-payment-box action">
-          <div>
-            <strong>
-              <CreditCard size={16} aria-hidden="true" /> Confirmar recepción
-            </strong>
-            <span>{money(Number(latestPayment?.amount || 0))}</span>
-          </div>
-          <p>
-            El cliente reportó el pago. Confirmalo sólo si recibiste el importe acordado.
-          </p>
-          <div className="v6-actions compact">
-            <button className="v6-primary" type="button" onClick={confirmManualPayment}>
-              Pago recibido
-            </button>
-            <button className="v6-secondary" type="button" onClick={disputeManualPayment}>
-              Reportar un problema
-            </button>
-          </div>
-        </section>
-      )}
-      {paymentDisputed && (
-        <p className="v6-alert">
-          Pago en revisión. MANITO conserva el historial del pedido, chat y evidencia para revisar la diferencia.
-        </p>
-      )}
+
       {canChat && !['completed', 'cancelled'].includes(order.status) && (
         <p className="v6-note">
           Coordiná por el chat y aprobá adicionales desde MANITO para que el servicio quede registrado.
@@ -6633,21 +6703,7 @@ function OrderCard({
             : 'Este pedido prefiere Cuenta DNI/billetera. Compartí tu QR o link de pago por el chat antes de finalizar.'}
         </p>
       )}
-      {(canChat || canShareTracking) && (
-        <div className="v6-order-contact">
-          {canChat && (
-            <button className="v6-secondary v6-message-action" type="button" onClick={() => setChatOrder(order, workroom?.id)}>
-              <MessageCircle size={16} aria-hidden="true" /> Mensaje
-              {workroom?.unread_count ? <span>{workroom.unread_count}</span> : null}
-            </button>
-          )}
-          {canShareTracking && (
-            <button className="v6-secondary" type="button" onClick={shareOrderTracking}>
-              <SendHorizontal size={16} aria-hidden="true" /> Compartir seguimiento
-            </button>
-          )}
-        </div>
-      )}
+
       {order.status !== 'trabajando' && (order.client_id === profile.id || order.professional_id === profile.id) && (
         <SupportEntry key={profile.id} accountId={profile.id} orderId={order.id} compact />
       )}
@@ -6795,24 +6851,16 @@ function OrderCard({
           <button className="v6-secondary" type="submit">Enviar presupuesto</button>
         </form>
       )}
-      {extras.length > 0 && (
-        <section className="v6-agreement-changes">
-          <div className="v6-section-head compact"><h2>Cambios solicitados</h2><span>El precio acordado original no cambia</span></div>
-          <div className="v6-quote-list">
-          {extras.map((extra) => (
+      {resolvedExtras.length > 0 && (
+        <details className="v6-inline-details v6-agreement-changes">
+          <summary>Historial de adicionales ({resolvedExtras.length})</summary>
+          {resolvedExtras.map(extra => (
             <article className="v6-quote-card" key={extra.id}>
               <strong>{extra.title}</strong>
               <span>{money(extra.amount)} · {extraStatusLabel(extra.status)}</span>
-              {profile.role === 'client' && extra.status === 'pending' && (
-                <div className="v6-actions">
-                  <button className="v6-primary" type="button" onClick={() => decideExtra(extra.id, 'approved')}>Aprobar modificación</button>
-                  <button className="v6-danger" type="button" onClick={() => decideExtra(extra.id, 'rejected')}>Rechazar</button>
-                </div>
-              )}
             </article>
           ))}
-          </div>
-        </section>
+        </details>
       )}
       {profile.role === 'professional' && order.professional_id === profile.id && ['en_sitio', 'trabajando'].includes(order.status) && (
         <form className="v6-inline-form" data-pwa-tracked onChangeCapture={() => extraForm.dirty()} onSubmit={createExtra}>
@@ -6821,32 +6869,7 @@ function OrderCard({
           <button className="v6-secondary" type="submit" disabled={submittingExtra}>{submittingExtra ? 'Enviando...' : 'Pedir adicional'}</button>
         </form>
       )}
-      {order.status === 'completed' && (
-        <CompletedWorkSummary
-          order={order}
-          extras={extras}
-          photos={photos}
-          payments={payments}
-          rating={rating}
-          counterpart={other?.full_name || 'Usuario MANITO'}
-        />
-      )}
-      {profile.role === 'client' && order.status === 'completed' && order.professional_id && ratingsLoadedFor === order.id && !rating && (
-        <div className="v6-aftercare">
-          <form className="v6-inline-form" data-pwa-tracked onChangeCapture={() => ratingForm.dirty()} onSubmit={submitRating}>
-            <select value={ratingStars} onChange={(event) => setRatingStars(Number(event.target.value))} aria-label="Estrellas">
-              {[5, 4, 3, 2, 1].map((value) => (
-                <option value={value} key={value}>{value} estrellas</option>
-              ))}
-            </select>
-            <input value={ratingComment} onChange={(event) => setRatingComment(event.target.value)} placeholder="Comentario" />
-            <button className="v6-secondary" type="submit">Calificar</button>
-          </form>
-        </div>
-      )}
-      {profile.role === 'client' && order.status === 'completed' && rating && (
-        <p className="v6-note">Tu calificacion de {rating.stars} estrellas quedo registrada.</p>
-      )}
+
       {showCancellationForm && canCancelOrder && (
         <form className="v6-inline-form" data-pwa-tracked onChangeCapture={() => cancelForm.dirty()} onSubmit={cancel}>
           <select

@@ -13,7 +13,7 @@ describe('BLUEPRINT-B08 supported closure', () => {
   it('shows a shared economic checkpoint before the professional enters the final PIN', () => {
     expect(app.indexOf('<ClosureCheckpoint')).toBeLessThan(app.indexOf('className="v6-order-guidance"'));
     expect(closure).toContain('ANTES DE FINALIZAR');
-    expect(closure).toContain('El PIN final confirma que el trabajo termino. El pago se registra por separado.');
+    expect(closure).toContain('El PIN final confirma que el trabajo terminó. El pago se registra por separado.');
   });
 
   it('keeps approved extras separate and derives the service total', () => {

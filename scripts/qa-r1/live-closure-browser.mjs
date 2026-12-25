@@ -238,7 +238,7 @@ async function markerState(page) {
       retestMarker: hasFile(retest),
       originalEvidenceCount: originalItems.length,
       originalEvidenceStages: originalItems.map(f => (f.closest('section.v6-evidence-group')?.querySelector('strong')?.textContent || '').trim()),
-      ratedNote: text.includes('Tu calificacion de'),
+      ratedNote: /Tu calificaci[oó]n de/.test(text),
     };
   }, { marker: MARKER, file: FILE_NAME, retest: RETEST_FILE_NAME });
 }
@@ -432,7 +432,7 @@ async function closureTail(ctx) {
   await ratingForm.getByLabel('Estrellas', { exact: true }).selectOption('5');
   await ratingForm.getByPlaceholder('Comentario', { exact: true }).fill(MARKER);
   await ratingForm.getByRole('button', { name: 'Calificar', exact: true }).click();
-  if (!await waitFor(client, async () => await card(client).getByText('Tu calificacion de 5 estrellas', { exact: false }).count() > 0, 'client_rating_saved', 20_000)) stop('FAIL', 'rating_not_confirmed');
+  if (!await waitFor(client, async () => await card(client).getByText(/Tu calificaci[oó]n de 5 estrellas/).count() > 0, 'client_rating_saved', 20_000)) stop('FAIL', 'rating_not_confirmed');
   done('client-rate');
   await shot(client, ctx.outputDir, 'r2-final-client');
   await shot(pro, ctx.outputDir, 'r2-final-pro');

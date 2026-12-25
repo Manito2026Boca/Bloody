@@ -42,7 +42,7 @@ export function ClosureCheckpoint({
         <div className="total"><dt>Total del servicio</dt><dd>{money(total)}</dd></div>
         <div><dt>Evidencia final</dt><dd>{afterEvidence ? `${afterEvidence} archivo${afterEvidence === 1 ? '' : 's'}` : evidenceRequired ? 'Falta cargar' : 'Opcional'}</dd></div>
       </dl>
-      <p className="v6-closure-note">El PIN final confirma que el trabajo termino. El pago se registra por separado.</p>
+      <p className="v6-closure-note">El PIN final confirma que el trabajo terminó. El pago se registra por separado.</p>
     </section>
   );
 }
