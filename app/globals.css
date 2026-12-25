@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './components/support.css';
+@import './components/barrio.css';
 
 :root {
   --green-900: #003f3d;

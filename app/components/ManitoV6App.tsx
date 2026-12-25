@@ -1,5 +1,6 @@
 'use client';
 
+import { BarrioServices } from './BarrioServices';
 import { ActivityIndicator, AdminCircuits, useActivityScope } from './ActivityCircuit';
 import type { Session } from '@supabase/supabase-js';
 import Image from 'next/image';
@@ -2409,17 +2410,18 @@ export default function ManitoV6App() {
     ? `${defaultClientAddress.label} · ${defaultClientAddress.line}`
     : headerLocation(profile);
 
+  const barrioHome = tab === 'home' && appMode === 'client' && !clientSelectedService;
   return (
-    <main className={`v6-app ${tab === 'home' && appMode === 'client' && clientSelectedService ? 'v6-request-active' : ''}`}>
+    <main className={`v6-app ${barrioHome ? 'barrio-home' : ''} ${tab === 'home' && appMode === 'client' && clientSelectedService ? 'v6-request-active' : ''}`}>
       {legacyBridgeContext && <LegacyMigrationBridge context={legacyBridgeContext} compact />}
       <header className="v6-top">
         <div className="v6-top-brand">
           <Image
             className="v6-header-logo"
-            src="/brand/manito-reference-app-icon.png"
+            src={barrioHome ? '/brand/manito-reference-horizontal.png' : '/brand/manito-reference-app-icon.png'}
             alt="MANITO"
-            width={225}
-            height={225}
+            width={barrioHome ? 980 : 225}
+            height={barrioHome ? 284 : 225}
             priority
           />
           <button className="v6-header-location" type="button" onClick={() => setLocationEditorOpen(true)}>
@@ -3195,8 +3197,7 @@ function ClientHome({
   const scoreMatches = scoredServices
     .filter((item) => item.score > 0)
     .map((item) => item.service);
-  const queryGroup = serviceGroupFromQuery(problemQuery);
-  const activeServiceGroup = query.trim() && queryGroup !== 'all' ? queryGroup : serviceGroup;
+  const activeServiceGroup = query.trim() ? serviceGroupFromQuery(problemQuery) : serviceGroup;
   const queryFilteredServices = !query.trim()
     ? services
     : scoreMatches.length
@@ -3648,18 +3649,15 @@ function ClientHome({
     setRequiredSpecialty((current) => current?.service_id === service.id ? current : null);
     setRequestStep('need');
     if (nextMode !== mode) setMode(nextMode);
-    if (!problemQuery.trim()) {
-      setProblemQuery(serviceDisplayName(service));
-    }
     setDescription((current) =>
       current.trim() && current !== 'Necesito un plomero.'
         ? current
-        : `Necesito ayuda con ${serviceDisplayName(service)}.`,
+        : problemQuery.trim() || `Necesito ayuda con ${serviceDisplayName(service)}.`,
     );
     setNotice(
       nextMode !== mode
         ? `${serviceDisplayName(service)} no soporta esa modalidad. Te pasé a ${contractModeOptions.find((item) => item.id === nextMode)?.title}.`
-        : `${serviceDisplayName(service)} seleccionado. Completá el pedido.`,
+        : '',
     );
     scrollToRequestForm();
   }
@@ -3735,15 +3733,17 @@ function ClientHome({
     setRequestStep(requestSteps[requestStepIndex - 1]);
   }
 
+  const lastOrder = clientOrders.find(order => order.status === 'completed' &&
+    services.some(service => service.id === order.service_id && service.active));
+  const lastService = services.find(service => service.id === lastOrder?.service_id);
   function repeatLastOrder() {
-    const lastOrder = clientOrders[0];
-    if (!lastOrder) {
-      setNotice('Todavía no hay pedidos para repetir. Elegí un servicio y creamos el primero.');
-      scrollToRequestForm();
-      return;
-    }
-    const lastService = services.find((service) => service.id === lastOrder.service_id) || null;
-    if (lastService) setSelectedService(lastService);
+    if (!lastOrder || !lastService) return;
+    setSelectedService(lastService);
+    setRequestStep('need');
+    setModeChosen(false);
+    setAssignmentMode('auto');
+    setSelectedProfessionalId('');
+    setDetectedLocation(null);
     setLocationId(lastOrder.location_id || '');
     setRequiredSpecialty(specialties.find(s => s.id === lastOrder.required_specialty_id) || null);
     setCoords(lastOrder.client_lat != null && lastOrder.client_lng != null
@@ -3751,7 +3751,7 @@ function ClientHome({
     setLocationAuthority(lastOrder.client_lat != null && lastOrder.client_lng != null ? 'saved' : 'manual');
     setLocationConfirmed(true);
     const parsedAddress = splitStoredAddress(lastOrder.address, profile.city);
-    setDescription(lastOrder.description.split('\n')[0] || `Necesito ayuda con ${lastService ? serviceDisplayName(lastService) : 'un servicio'}.`);
+    setDescription(lastOrder.description || `Necesito ayuda con ${serviceDisplayName(lastService)}.`);
     setAddress(parsedAddress.line);
     setAddressCity(parsedAddress.city);
     setMode(lastOrder.mode);
@@ -3760,7 +3760,7 @@ function ClientHome({
         ? lastOrder.payment_method
         : 'wallet',
     );
-    setNotice('Copié tu último pedido. Revisalo y publicalo de nuevo.');
+    setNotice('Revisá los datos del trabajo anterior. Vas a elegir modalidad y profesional de nuevo.');
     scrollToRequestForm();
   }
 
@@ -4147,45 +4147,33 @@ function ClientHome({
 
       {activeClientOrder && <PushPermissionCard audience="client" setNotice={setNotice} setError={setError} />}
 
-      <section className="v6-home-intro">
-        <span>{activeClientOrder ? '¿Necesitás otra cosa?' : `Hola ${profile.full_name?.split(' ')[0] || ''}`}</span>
-        <h1>¿Qué necesitás resolver?</h1>
-        <p>Buscá un servicio o contanos qué está pasando.</p>
-      </section>
-
-      <section className="v6-card v6-finder">
-        <label className="v6-field">
-          <span>Servicio o problema</span>
-          <div className="v6-search-box">
-            <Search size={18} aria-hidden="true" />
-            <textarea
-              data-pwa-ephemeral
-              value={problemQuery}
-              onChange={(event) => setProblemQuery(event.target.value)}
-              placeholder="Ej: pierde agua debajo de la pileta"
-            />
-            <button
-              className="v6-orange-button"
-              type="button"
-              disabled={!recommendedService}
-              onClick={() => recommendedService && applyRecommendation(recommendedService)}
-            >
-              Continuar
-            </button>
-          </div>
-        </label>
-        <div className="v6-chip-row">
-          {['Plomero', 'Electricista', 'Perdí la llave', 'No enfría el aire'].map((example) => (
-            <button type="button" key={example} onClick={() => applyExample(example)}>
-              {example}
-            </button>
-          ))}
-          {['Mecánico automotor', 'Gomería', 'Chapista'].map((example) => (
-            <button type="button" key={example} onClick={() => applyExample(example)}>
-              {example}
-            </button>
-          ))}
+      <section className="v6-finder barrio-finder">
+        <div className="barrio-intro">
+          <span>{activeClientOrder ? '¿Necesitás otra cosa?' : `Hola, ${profile.full_name?.trim().split(' ')[0] || '¿cómo estás?'}`}</span>
+          <h1>¿Qué necesitás resolver?</h1>
         </div>
+        <div className="barrio-search">
+          <Search size={22} aria-hidden="true" />
+          <textarea
+            rows={1}
+            aria-label="Buscar un servicio o describir un problema"
+            data-pwa-ephemeral
+            value={problemQuery}
+            onChange={event => {
+              setProblemQuery(event.target.value);
+              setServiceGroup('all');
+            }}
+            placeholder="Buscar un servicio"
+          />
+          {problemQuery && <button type="button" aria-label="Borrar búsqueda" onClick={() => setProblemQuery('')}>×</button>}
+        </div>
+        {problemQuery.trim() && !recommendedService && (
+          <div className="v6-chip-row">
+            {['Plomero', 'Electricista', 'Perdí la llave', 'No enfría el aire', 'Mecánico automotor', 'Gomería', 'Chapista'].map(example => (
+              <button type="button" key={example} onClick={() => applyExample(example)}>{example}</button>
+            ))}
+          </div>
+        )}
         {recommendedService && (
           <article className="v6-recommendation">
             <div>
@@ -4267,48 +4255,34 @@ function ClientHome({
           })}
         </div>
       </section>
-
-      <section className="v6-section">
-        <div className="v6-section-head">
-          <h2>Servicios</h2>
-          <span>{showAllServices ? `${filteredServices.length} disponibles` : 'Los más buscados'}</span>
-        </div>
-        <div className="v6-chip-row nowrap">
-          {serviceGroups.map((group) => (
-            <button
-              type="button"
-              key={group.id}
-              aria-pressed={activeServiceGroup === group.id}
-              onClick={() => {
-                setServiceGroup(group.id);
-                setProblemQuery('');
-              }}
-            >
-              {group.label}
-            </button>
-          ))}
-        </div>
-        <div className="v6-services">
-          {(showAllServices ? filteredServices : filteredServices.slice(0, 6)).map((service) => (
-            <button
-              className="v6-service"
-              type="button"
-              aria-pressed={false}
-              key={service.id}
-              onClick={() => chooseService(service)}
-            >
-              <span>{serviceIcon(service.slug)}</span>
-              <strong>{serviceDisplayName(service)}</strong>
-              <small>Desde {money(service.base_price)}</small>
-            </button>
-          ))}
-        </div>
-        {filteredServices.length > 6 && (
-          <button className="v6-text-link" type="button" onClick={() => setShowAllServices((current) => !current)}>
-            {showAllServices ? 'Ver menos servicios' : 'Ver todos los servicios'}
+      <BarrioServices
+        services={services}
+        matches={filteredServices}
+        searching={Boolean(query.trim())}
+        expanded={showAllServices}
+        onExpand={setShowAllServices}
+        label={serviceDisplayName}
+        fallbackIcon={serviceIcon}
+        onChoose={chooseService}
+      >
+        {serviceGroups.map(group => (
+          <button type="button" key={group.id} aria-pressed={activeServiceGroup === group.id}
+            onClick={() => setServiceGroup(group.id)}>{group.label}</button>
+        ))}
+      </BarrioServices>
+      {!activeClientOrder && !query.trim() && !showAllServices && !photoFiles.length &&
+        description === 'Necesito un plomero.' && lastOrder && lastService && (
+        <section className="barrio-repeat">
+          <h2>Volvé a contratar</h2>
+          <button type="button" onClick={repeatLastOrder}>
+            <Clock size={22} aria-hidden="true" />
+            <span><strong>{serviceDisplayName(lastService)}</strong>
+              <small>Revisar y repetir el pedido</small>
+            </span>
+            <span aria-hidden="true">›</span>
           </button>
-        )}
-      </section>
+        </section>
+      )}
 
       {selectedService && (
         <section className="v6-card" ref={requestFormRef}>

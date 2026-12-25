@@ -50,7 +50,7 @@ describe('BRAND-002 asset contracts', () => {
   });
 
   it('uses exact crops from the approved reference for auth and the app header', () => {
-    expect(app).toContain('src="/brand/manito-reference-app-icon.png"');
+    expect(app).toContain("src={barrioHome ? '/brand/manito-reference-horizontal.png' : '/brand/manito-reference-app-icon.png'}");
     expect(app).toContain('src="/brand/manito-reference-horizontal.png"');
     expect(confirmation).toContain('src="/brand/manito-reference-horizontal.png"');
     expect(setup).toContain('src="/brand/manito-reference-horizontal.png"');
