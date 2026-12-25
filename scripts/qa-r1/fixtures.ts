@@ -121,7 +121,11 @@ export function invoke(name: string, args: unknown[], recordCall = true): unknow
       ? [service, ...['electricidad','limpieza','pintura','jardin','cerrajeria','aire'].map((slug,index) => ({
           ...service, id: 902 + index, slug, name: ['Electricidad','Limpieza','Pintura','Jardinería','Cerrajería','Aire acondicionado'][index],
         }))]
-      : [service], listV6Specialties: [], listV6Orders: visibleOrders(),
+      : [service],
+    listV6Specialties: params.has('tasks') ? ['Pérdidas de agua','Destapaciones','Griferías','Instalaciones'].map((name,position) => ({
+      name, id: 1001 + position, position, active: true, service_id: service.id, created_at: stamp,
+    })) : [],
+    listV6Orders: visibleOrders(),
     getV6NotificationDestination: { notification_id: params.get('notification'), order_id: visibleOrders()[0]?.id, action_key: 'open_order', entity_type: 'order', entity_id: visibleOrders()[0]?.id },
     listV6Notifications: { items: [], unreadCount: 0 }, listV6ProfessionalServices: professional.services,
     listV6ProfessionalSpecialties: [], listV6PublicProfessionals: publicProfessionals,

@@ -3154,7 +3154,7 @@ function ClientHome({
     eligibleResult.key === eligibilityKey && eligibleResult.ids.includes(candidate.professional.profile.id));
   const eligibilityStatus = eligibleResult.key === eligibilityKey ? eligibleResult.status : 'unevaluated';
   const eligibilitySummary = eligibilityStatus === 'success'
-    ? `${candidateProfessionals.length} compatibles`
+    ? candidateProfessionals.length === 1 ? '1 compatible' : `${candidateProfessionals.length} compatibles`
     : eligibilityStatus === 'error' ? 'No pudimos verificar compatibilidad' : 'Compatibilidad por verificar';
   const selectedProfessionalCandidate =
     candidateProfessionals.find((candidate) => candidate.professional.profile.id === selectedProfessionalId) ||
@@ -3621,9 +3621,7 @@ function ClientHome({
     setNotice(
       nextMode !== mode
         ? `${label} no soporta esa modalidad. Te pasé a ${contractModeOptions.find((item) => item.id === nextMode)?.title}.`
-        : nextMode === 'quote'
-          ? `${label} seleccionado. Publicá una solicitud para comparar propuestas.`
-          : `${label} seleccionado. Completá los datos para verificar profesionales compatibles.`,
+        : '',
     );
     scrollToRequestForm();
   }
@@ -3807,8 +3805,8 @@ function ClientHome({
             <ArrowLeft size={20} aria-hidden="true" />
           </button>
           <div>
-            <span>{serviceDisplayName(selectedService)}</span>
-            <strong>{editingOrder ? 'Editar solicitud' : 'Nuevo trabajo'}</strong>
+            <strong>{serviceDisplayName(selectedService)}</strong>
+            {editingOrder && <span>Editar solicitud</span>}
           </div>
         </header>
 
@@ -3824,23 +3822,13 @@ function ClientHome({
                 <span className="v6-stage-icon">{serviceIcon(selectedService.slug)}</span>
                 <div>
                   <h1>¿Qué necesitás resolver?</h1>
-                  <p>Contanos lo necesario para que el profesional entienda el trabajo.</p>
+                  <p>{selectedServiceSpecialties.length ? 'Elegí una tarea y contanos qué pasa.' : 'Contanos qué pasa y dónde está el problema.'}</p>
                 </div>
               </div>
-              <label className="v6-field">
-                <span>Descripción del problema</span>
-                <textarea
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  placeholder="Ej: pierde agua debajo de la pileta desde ayer"
-                  autoFocus
-                  required
-                />
-              </label>
               {selectedServiceSpecialties.length > 0 && (
                 <div className="v6-specialty-panel compact">
                   <div className="v6-section-head compact">
-                    <h2>Especialidad</h2>
+                    <h2>¿Qué tarea necesitás?</h2>
                     <span>Elegí una</span>
                   </div>
                   <div className="v6-chip-list">
@@ -3857,6 +3845,15 @@ function ClientHome({
                   </div>
                 </div>
               )}
+              <label className="v6-field">
+                <span>Descripción del problema</span>
+                <textarea
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  placeholder="Ej: pierde agua debajo de la pileta desde ayer"
+                  required
+                />
+              </label>
               <label className="v6-upload-field">
                 <Camera size={20} aria-hidden="true" />
                 <span>
@@ -3879,7 +3876,7 @@ function ClientHome({
                 <span className="v6-stage-icon"><MapPin size={22} aria-hidden="true" /></span>
                 <div>
                   <h1>¿Dónde es el trabajo?</h1>
-                  <p>Usá GPS o completá una ubicación manual válida.</p>
+                  <p>El lugar que elijas se usará para este pedido.</p>
                 </div>
               </div>
               <div className="v6-location-options" role="group" aria-label="Elegir ubicación del trabajo">
@@ -3974,7 +3971,7 @@ function ClientHome({
                 <span className="v6-stage-icon"><Clock size={22} aria-hidden="true" /></span>
                 <div>
                   <h1>¿Cómo querés avanzar?</h1>
-                  <p>Elegí la opción que mejor se adapte a este trabajo.</p>
+                  <p>Podés revisar todo antes de publicar.</p>
                 </div>
               </div>
               <div className="v6-mode-list">
@@ -4012,7 +4009,7 @@ function ClientHome({
                 <span className="v6-stage-icon"><Users size={22} aria-hidden="true" /></span>
                 <div>
                   <h1>{mode === 'quote' ? 'Prepará tu solicitud' : mode === 'scheduled' ? 'Elegí cuándo y quién' : 'Elegí cómo buscar'}</h1>
-                  <p>{modeOption?.body}</p>
+                  <p>{modeOption?.title} · {formatAddress(address, addressCity)}</p>
                 </div>
               </div>
               {mode === 'scheduled' && (
@@ -4060,7 +4057,9 @@ function ClientHome({
                             <strong>{publicProfessionalName(candidate.professional)}</strong>
                             <ProfessionalTrustSignals data={candidate.professional.professional_profile} />
                             <small>{candidate.distanceKm != null ? `${candidate.distanceKm.toFixed(1)} km` : candidate.professional.professional_profile?.work_city || 'Zona a confirmar'}</small>
+                            <span className="barrio-candidate-price">Estimación <b>{estimatedMoney(candidate.priceFrom || selectedBasePrice)}</b></span>
                           </span>
+                          <Check className="barrio-chosen" size={20} aria-hidden="true" />
                         </button>
                       ))}
                     </div>
@@ -4096,7 +4095,7 @@ function ClientHome({
                 <span className="v6-stage-icon"><Check size={22} aria-hidden="true" /></span>
                 <div>
                   <h1>{editingOrder ? 'Revisá los cambios' : 'Revisá antes de publicar'}</h1>
-                  <p>{editingOrder ? 'El pedido volverá a buscar con estos datos.' : 'Estos son los datos que recibirán los profesionales.'}</p>
+                  <p>{editingOrder ? 'El pedido volverá a buscar con estos datos.' : mode === 'quote' ? 'Pedís propuestas sin contratar.' : 'Vas a confirmar el precio antes de contratar.'}</p>
                 </div>
               </div>
               <dl className="v6-review-list">
@@ -4107,7 +4106,11 @@ function ClientHome({
                 <div><dt>Modalidad</dt><dd>{modeOption?.title}</dd></div>
                 {mode === 'scheduled' && <div><dt>Horario solicitado</dt><dd>{shortDateTime(new Date(scheduledAt).toISOString())}</dd></div>}
                 {mode !== 'quote' && <div><dt>Asignación</dt><dd>{effectiveAssignmentMode === 'manual' && selectedProfessionalCandidate ? publicProfessionalName(selectedProfessionalCandidate.professional) : 'Búsqueda automática'}</dd></div>}
-                <div><dt>{mode === 'quote' ? 'Precio' : 'Estimación'}</dt><dd>{mode === 'quote' ? 'A definir en las propuestas' : `${estimatedMoney(estimatedPrice)} · todavía no es un precio acordado`}</dd></div>
+                {mode !== 'quote' && <div><dt>Medio de pago</dt><dd>{paymentLabel(paymentMethod)}</dd></div>}
+                <div className="barrio-estimate">
+                  <dt>{mode === 'quote' ? 'Precio' : 'Estimación'}</dt>
+                  <dd>{mode === 'quote' ? 'A definir en las propuestas' : <><b>{estimatedMoney(estimatedPrice)}</b><small>Es orientativa, todavía no es un precio acordado.</small></>}</dd>
+                </div>
               </dl>
               <div className="v6-next-step"><strong>Qué pasa después</strong><p>{expectedNextStep}</p></div>
             </section>
